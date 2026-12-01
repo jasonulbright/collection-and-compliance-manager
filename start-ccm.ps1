@@ -911,6 +911,25 @@ $script:BgState        = $null
 $script:BgTimer        = $null
 $script:BgGraveyard    = @()
 
+# The compliance changes (dependency, catalog deploy, live deployment actions, setting add, edit and remove) run in the
+# background runspace. Their handles are kept here: while one runs, the window does not close and Options does not open,
+# because both close the runspace and would cut the change off.
+$script:SiteWriteHandles = New-Object System.Collections.Generic.List[object]
+
+function Test-SiteWriteRunning {
+    return [bool](@($script:SiteWriteHandles | Where-Object { $_ -and -not $_.IsCompleted }).Count)
+}
+
+function Test-SiteWriteBlock {
+    # Returns $true, and says why, when a site change still runs.
+    param([Parameter(Mandatory)][string]$Action)
+    if (-not (Test-SiteWriteRunning)) { return $false }
+    $text = ('{0}: a change to the site is still running. Wait until the log reports it.' -f $Action)
+    Add-LogLine $text
+    Set-StatusText $text
+    return $true
+}
+
 function Test-BgBusy {
     # All background jobs share one STA runspace. Posting a second pipeline while one is
     # running just queues it -- the new job's state never completes until the first frees,
@@ -1149,17 +1168,6 @@ function Invoke-Refresh {
 
             $progressOverlay.Visibility = [System.Windows.Visibility]::Collapsed
             $btnRefresh.IsEnabled = $true
-
-            # Mirror the bg runspace's CM connection into the UI thread so per-
-            # action CM cmdlet calls from Add_Click handlers (New Collection,
-            # Add/Update/Remove rule, Apply Template, Remove, Evaluate, Edit
-            # Membership) resolve. CM cmdlets require the current location to
-            # be the site PSDrive, and Set-Location is per-runspace.
-            try {
-                if (-not (Connect-CMSite -SiteCode $global:Prefs.SiteCode -SMSProvider $global:Prefs.SMSProvider)) { Add-LogLine 'The connection to the site failed. Some actions can fail until you select Refresh again.' }
-            } catch {
-                Write-Log ('UI-thread CM connect: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'The connection to the site failed. See the log file.'
-            }
 
             Add-LogLine ('Loaded {0} collections. Loading the rules of each collection in the background.' -f @($script:RawCollections).Count)
             Start-RulesLoad
@@ -1668,6 +1676,7 @@ function Show-CatalogDeployDialog {
             }
             $ctl.Text = $prefill
         }
+        $ctl.ToolTip = 'The value of this parameter of the catalog entry.'
         if ($p.Description) { $ctl.ToolTip = [string]$p.Description }
         [void]$row.Children.Add($ctl)
         [void]$panelForm.Children.Add($row)
@@ -1691,6 +1700,7 @@ function Show-CatalogDeployDialog {
             }
             if ($canCreate) {
                 $btnC = New-Object System.Windows.Controls.Button
+                $btnC.ToolTip = 'Run the creator script of the catalog entry for this missing dependency.'
                 $btnC.Content = 'Create'
                 # Code-built buttons need style + casing set explicitly (wiring-gotchas section 3),
                 # else they render default-styled / UPPER-CASED.
@@ -1773,6 +1783,7 @@ function Invoke-CreateDependency {
         } catch { Write-Log ('Create dependency failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; $State.ErrorMsg = 'See the log file.' } finally { $State.Done = $true }
     }).AddArgument($creator).AddArgument([string]$global:Prefs.SiteCode).AddArgument([string]$global:Prefs.SMSProvider).AddArgument($state)
     $handle = $ps.BeginInvoke()
+    $script:SiteWriteHandles.Add($handle)
 
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(150)
@@ -1835,6 +1846,7 @@ function Invoke-CatalogDeploy {
         } catch { Write-Log ('Deploy failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; $State.ErrorMsg = 'See the log file.' } finally { $State.Done = $true }
     }).AddArgument($Entry).AddArgument($Values).AddArgument($state)
     $handle = $ps.BeginInvoke()
+    $script:SiteWriteHandles.Add($handle)
 
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(150)
@@ -2026,10 +2038,6 @@ function Invoke-LoadLive {
             $progressOverlay.Visibility = [System.Windows.Visibility]::Collapsed
             $btnRefresh.IsEnabled = $true
 
-            # Mirror the bg connection into the UI thread for later per-action CM calls.
-            try { if (-not (Connect-CMSite -SiteCode $global:Prefs.SiteCode -SMSProvider $global:Prefs.SMSProvider)) { Add-LogLine 'The connection to the site failed. Some actions can fail until you select Refresh again.' } }
-            catch { Write-Log ('UI-thread CM connect: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'The connection to the site failed. See the log file.' }
-
             Add-LogLine ('Live CI/CB loaded: {0} items, {1} baselines.' -f @($script:LiveCIs).Count, @($script:LiveCBs).Count)
         }
     })
@@ -2165,6 +2173,7 @@ function Invoke-LiveDeploymentAction {
         $State.Done = $true
     }).AddArgument($Action).AddArgument($Deployments).AddArgument($NewCollectionName).AddArgument($state)
     $handle = $ps.BeginInvoke()
+    $script:SiteWriteHandles.Add($handle)
 
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(150)
@@ -2295,8 +2304,6 @@ function Invoke-LoadEditorCIs {
             $cboEditorCI.ItemsSource = @($script:BgState.Result | Sort-Object)
             $progressOverlay.Visibility = [System.Windows.Visibility]::Collapsed
             $btnRefresh.IsEnabled = $true
-            try { if (-not (Connect-CMSite -SiteCode $global:Prefs.SiteCode -SMSProvider $global:Prefs.SMSProvider)) { Add-LogLine 'The connection to the site failed. Some actions can fail until you select Refresh again.' } }
-            catch { Write-Log ('UI-thread CM connect: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'The connection to the site failed. See the log file.' }
             Add-LogLine ('Editor: loaded {0} configuration items.' -f @($cboEditorCI.ItemsSource).Count)
             Update-StatusBarSummary
             Sync-FooterSite
@@ -2369,6 +2376,7 @@ function Invoke-EditorRemoveSetting {
         catch { Write-Log ('Editor: remove setting failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; $State.ErrorMsg = 'See the log file.' } finally { $State.Done = $true }
     }).AddArgument($ConfigurationItemName).AddArgument($SettingName).AddArgument($local)
     $handle = $ps.BeginInvoke()
+    $script:SiteWriteHandles.Add($handle)
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(150)
     $timer.Tag = @{ ps = $ps; handle = $handle; state = $local; ci = $ConfigurationItemName }
@@ -2573,7 +2581,7 @@ function Show-AddSettingDialog {
         <Border Grid.Row="1" Padding="0,12,0,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button x:Name="btnAddOk"     Content="Add"    Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
+                    <Button x:Name="btnAddOk"     Content="Add" ToolTip="Add the setting to the configuration item on the site."    Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
                     <Button x:Name="btnAddCancel" Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
                 </StackPanel>
                 <TextBlock x:Name="txtAddErr" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
@@ -2691,6 +2699,7 @@ function Invoke-EditorAddSetting {
         catch { Write-Log ('Editor: add setting failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; $State.ErrorMsg = 'See the log file.' } finally { $State.Done = $true }
     }).AddArgument($ConfigurationItemName).AddArgument($SettingType).AddArgument($Parameters).AddArgument($local)
     $handle = $ps.BeginInvoke()
+    $script:SiteWriteHandles.Add($handle)
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(150)
     $timer.Tag = @{ ps = $ps; handle = $handle; state = $local; ci = $ConfigurationItemName }
@@ -2842,7 +2851,7 @@ function Show-EditSettingDialog {
         <Border Grid.Row="1" Padding="0,12,0,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button x:Name="btnEditOk"     Content="Save"   Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
+                    <Button x:Name="btnEditOk"     Content="Save" ToolTip="Save the changes of the setting to the configuration item on the site."   Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
                     <Button x:Name="btnEditCancel" Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
                 </StackPanel>
                 <TextBlock x:Name="txtEditErr" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
@@ -2954,6 +2963,7 @@ function Invoke-EditorEditSetting {
         catch { Write-Log ('Editor: update setting failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; $State.ErrorMsg = 'See the log file.' } finally { $State.Done = $true }
     }).AddArgument($ConfigurationItemName).AddArgument($SettingName).AddArgument($SettingType).AddArgument($Changes).AddArgument($local)
     $handle = $ps.BeginInvoke()
+    $script:SiteWriteHandles.Add($handle)
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds(150)
     $timer.Tag = @{ ps = $ps; handle = $handle; state = $local; ci = $ConfigurationItemName }
@@ -3079,8 +3089,6 @@ function Invoke-LoadAuditing {
             Sync-FooterSite
             $progressOverlay.Visibility = [System.Windows.Visibility]::Collapsed
             $btnRefresh.IsEnabled = $true
-            try { if (-not (Connect-CMSite -SiteCode $global:Prefs.SiteCode -SMSProvider $global:Prefs.SMSProvider)) { Add-LogLine 'The connection to the site failed. Some actions can fail until you select Refresh again.' } }
-            catch { Write-Log ('UI-thread CM connect: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'The connection to the site failed. See the log file.' }
             $drifted = @($script:AuditDrift | Where-Object { $_.Status -eq 'Drifted' }).Count
             $catNote = if (-not $res.HadCatalog) { ' (drift skipped: set Catalog Path in Options)' } else { '' }
             Add-LogLine ('Auditing loaded: {0} drift rows ({1} drifted), {2} compliance rows.{3}' -f @($script:AuditDrift).Count, $drifted, @($script:AuditCompliance).Count, $catNote)
@@ -3165,7 +3173,18 @@ $btnValidateWql.Add_Click({
         $txtWqlValidation.Text = 'Enter a WQL query first.'
         return
     }
-    $result = Test-WqlQuery -QueryExpression $wql
+    try {
+        $result = Invoke-SiteAction -ReadOnly -Title 'Validate Query' -Message 'Checking the query on the site...' -ArgumentList $wql -ScriptBlock {
+            param($State, $Wql)
+            $State['Result'] = Test-WqlQuery -QueryExpression $Wql
+        }
+    }
+    catch {
+        Write-Log ('Validate failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet
+        $txtWqlValidation.Text = 'Validate failed. See the log file.'
+        Add-LogLine $txtWqlValidation.Text
+        return
+    }
     if ($result.IsValid) {
         $txtWqlValidation.Text = ('OK: query parses ({0} {1} returned).' -f $result.ResultCount, $(if ($result.ResultCount -eq 1) { 'row' } else { 'rows' }))
     } else {
@@ -3335,6 +3354,44 @@ $btnPreviewWql.Add_Click({
     Show-WqlPreviewDialog -Wql $wql
 })
 
+# =============================================================================
+# Site changes off the UI thread (Q-143)
+# =============================================================================
+# A change to the site runs in a runspace of its own behind the work dialog of SuiteCommon (Invoke-SuiteUiWork). The
+# dialog has Cancel. A call that changes the site is never stopped in the middle: when Cancel comes after the call
+# started, the call is not stopped. This function does not know the outcome: the caller reports what changed from the
+# real result. -ReadOnly work is dropped at once on Cancel.
+$script:SiteActionRunspace = $null
+
+function Invoke-SiteAction {
+    # Runs one site call in the background and returns what the script block put in State['Result']. A failure and a
+    # cancel that stopped the call before it started are thrown, so the caller reports them as before.
+    param(
+        [Parameter(Mandatory)][string]$Title,
+        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][scriptblock]$ScriptBlock,
+        [object[]]$ArgumentList = @(),
+        [switch]$ReadOnly,
+        $Owner = $window
+    )
+    if (-not $script:SiteActionRunspace -or $script:SiteActionRunspace.RunspaceStateInfo.State -ne 'Opened') {
+        $script:SiteActionRunspace = New-SuiteBgRunspace -ModulePath (Join-Path $PSScriptRoot 'Module\CCMCommon.psd1') -LogPath $script:ToolLogPath
+    }
+    $work = Invoke-SuiteUiWork -Owner $Owner -Runspace $script:SiteActionRunspace -Title $Title -Message $Message `
+        -ScriptBlock $ScriptBlock -ArgumentList $ArgumentList -ReadOnly:$ReadOnly `
+        -SiteCode ([string]$global:Prefs.SiteCode) -SMSProvider ([string]$global:Prefs.SMSProvider)
+    if ($work.Abandoned -or $work.State['Cancelled']) {
+        $cancelText = if ($work.Abandoned) { 'Cancelled. Nothing was changed.' } else { 'Cancelled before the call to the site. Nothing was changed.' }
+        Add-LogLine ('{0}: {1}' -f $Title, $cancelText)
+        throw $cancelText
+    }
+    if ($work.Error) { throw $work.Error }
+    if ($work.CancelRequested -and -not $ReadOnly) {
+        Add-LogLine ('{0}: Cancel was selected after the call to the site started. The call was not stopped.' -f $Title)
+    }
+    return $work.Result
+}
+
 $btnAddRule.Add_Click({
     $coll = $script:WqlSelectedCollection
     $name = ([string]$txtRuleName.Text).Trim()
@@ -3344,7 +3401,10 @@ $btnAddRule.Add_Click({
         return
     }
     try {
-        Add-QueryRule -CollectionId $coll.CollectionID -RuleName $name -QueryExpression $wql
+        [void](Invoke-SiteAction -Title 'Add Rule' -Message 'Adding the query rule...' -ArgumentList ([string]$coll.CollectionID), $name, $wql -ScriptBlock {
+                param($State, $CollectionId, $Name, $Wql)
+                Add-QueryRule -CollectionId $CollectionId -RuleName $Name -QueryExpression $Wql
+            })
         Add-LogLine ('Added rule "{0}" to collection {1}.' -f $name, $coll.Name)
         Invoke-Refresh
     } catch {
@@ -3365,7 +3425,10 @@ $btnUpdateRule.Add_Click({
     $oldName = [string]$lstWqlRules.SelectedItem
     if (-not $oldName) { $oldName = $name }
     try {
-        Update-QueryRule -CollectionId $coll.CollectionID -OldRuleName $oldName -NewRuleName $name -NewQueryExpression $wql
+        [void](Invoke-SiteAction -Title 'Update Rule' -Message 'Replacing the query rule...' -ArgumentList ([string]$coll.CollectionID), $oldName, $name, $wql -ScriptBlock {
+                param($State, $CollectionId, $OldName, $NewName, $Wql)
+                Update-QueryRule -CollectionId $CollectionId -OldRuleName $OldName -NewRuleName $NewName -NewQueryExpression $Wql
+            })
         Add-LogLine ('Updated rule "{0}" -> "{1}" on collection {2}.' -f $oldName, $name, $coll.Name)
         Invoke-Refresh
     } catch {
@@ -3386,7 +3449,10 @@ $btnRemoveRule.Add_Click({
         return
     }
     try {
-        Remove-QueryRule -CollectionId $coll.CollectionID -RuleName $name
+        [void](Invoke-SiteAction -Title 'Remove Rule' -Message 'Removing the query rule...' -ArgumentList ([string]$coll.CollectionID), $name -ScriptBlock {
+                param($State, $CollectionId, $Name)
+                Remove-QueryRule -CollectionId $CollectionId -RuleName $Name
+            })
         Add-LogLine ('Removed rule "{0}" from collection {1}.' -f $name, $coll.Name)
         Invoke-Refresh
     } catch {
@@ -3502,7 +3568,7 @@ function Show-NewCollectionDialog {
             </ComboBox>
         </StackPanel>
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="btnOk"     Content="Create" Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
+            <Button x:Name="btnOk"     Content="Create" ToolTip="Create the device collection on the site." Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
             <Button x:Name="btnCancel" Content="Cancel" Style="{StaticResource DialogButton}" Margin="0"        IsCancel="True"/>
         </StackPanel>
     </Grid>
@@ -3552,7 +3618,10 @@ function Show-NewCollectionDialog {
                 RefreshType            = $rt
             }
             if ($txtComment.Text) { $params['Comment'] = ([string]$txtComment.Text) }
-            New-ManagedCollection @params | Out-Null
+            [void](Invoke-SiteAction -Owner $dlg -Title 'New Collection' -Message ('Creating collection {0}...' -f $name) -ArgumentList $params -ScriptBlock {
+                    param($State, $Values)
+                    New-ManagedCollection @Values | Out-Null
+                })
             Add-LogLine ('Created collection "{0}" (limiting: {1}, refresh: {2}).' -f $name, $lim.Name, $rt)
             $script:NewCollResult = $true
             $dlg.DialogResult = $true
@@ -3611,7 +3680,7 @@ function Show-CopyCollectionDialog {
                      Controls:TextBoxHelper.Watermark="Name of the new collection"/>
         </StackPanel>
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="btnOk"     Content="Copy"   Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
+            <Button x:Name="btnOk"     Content="Copy" ToolTip="Create a copy of the source collection with the new name."   Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
             <Button x:Name="btnCancel" Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
         </StackPanel>
     </Grid>
@@ -3638,7 +3707,10 @@ function Show-CopyCollectionDialog {
         $newName = ([string]$txtNewName.Text).Trim()
         if (-not $newName) { Add-LogLine 'Copy: new name is required.'; return }
         try {
-            Copy-ManagedCollection -SourceCollectionId $Source.CollectionID -NewName $newName | Out-Null
+            [void](Invoke-SiteAction -Owner $dlg -Title 'Copy Collection' -Message ('Copying to {0}...' -f $newName) -ArgumentList ([string]$Source.CollectionID), $newName -ScriptBlock {
+                    param($State, $SourceId, $NewName)
+                    Copy-ManagedCollection -SourceCollectionId $SourceId -NewName $NewName | Out-Null
+                })
             Add-LogLine ('Copied "{0}" -> "{1}".' -f $Source.Name, $newName)
             $script:CopyCollResult = $true
             $dlg.DialogResult = $true
@@ -3800,7 +3872,7 @@ function Show-EditMembershipDialog {
 
     # The member list loads in the background (own runspace, ResourceID ranges, retry, cancel on close). The window never
     # waits for a Configuration Manager call. The state lives in a hashtable so that the handlers can change it.
-    $dlgState = @{ Load = $null; Runspace = $null; Write = $null; WriteRunspace = $null }
+    $dlgState = @{ Load = $null; Runspace = $null; Write = $null; WriteRunspace = $null; CloseRequested = $false }
     $reload = {
         try {
             if ($dlgState.Load) { $null = Stop-SuiteBgWork -Handle $dlgState.Load -Discard }
@@ -3828,9 +3900,20 @@ function Show-EditMembershipDialog {
         }
     }
     & $reload
+    # A member write in progress is never stopped in the middle. Close asks the write to stop after the call that runs
+    # now, and the dialog closes when the write has reported what it changed.
+    $dlg.Add_Closing({
+        param($s, $e)
+        $null = $s
+        if (-not $dlgState.Write) { return }
+        $e.Cancel = $true
+        if ($dlgState.CloseRequested) { return }
+        $dlgState.CloseRequested = $true
+        $dlgState.Write.State['Cancel'] = $true
+        Add-LogLine 'Edit Membership: the dialog closes when the member change ends. The call that runs now finishes; no further member is changed.'
+    })
     $dlg.Add_Closed({
         if ($dlgState.Load) { $null = Stop-SuiteBgWork -Handle $dlgState.Load -Discard }
-        if ($dlgState.Write) { $null = Stop-SuiteBgWork -Handle $dlgState.Write -Discard }
         Close-SuiteBgRunspace -Runspace $dlgState.Runspace
         Close-SuiteBgRunspace -Runspace $dlgState.WriteRunspace
     })
@@ -3838,12 +3921,12 @@ function Show-EditMembershipDialog {
     $btnAddDevice.Add_Click({
         $name = ([string]$txtAddDevice.Text).Trim()
         if (-not $name) { return }
-        Start-DirectMemberWrite -DlgState $dlgState -Kind 'Add' -CollectionId $Collection.CollectionID -Argument @($name) -Button @($btnAddDevice, $btnRemoveSel, $btnReloadMembers) -Context @{ Name = $name; CollectionName = $Collection.Name; Reload = $reload; DlgState = $dlgState; Input = $txtAddDevice } -OnDone {
+        Start-DirectMemberWrite -DlgState $dlgState -Kind 'Add' -CollectionId $Collection.CollectionID -Argument @($name) -Button @($btnAddDevice, $btnRemoveSel, $btnReloadMembers) -Context @{ Name = $name; CollectionName = $Collection.Name; Reload = $reload; DlgState = $dlgState; Input = $txtAddDevice; Dialog = $dlg } -OnDone {
             param($state)
             $ctx = $state['Context']
             foreach ($b in $state['Button']) { $b.IsEnabled = $true }
             $ctx.DlgState.Write = $null
-            if ($state['Error']) { Write-Log ('Add direct member failed: {0}' -f $state['Error']) -Level ERROR -Quiet; Add-LogLine 'Add direct member failed. See the log file.'; return }
+            if ($state['Error']) { Write-Log ('Add direct member failed: {0}' -f $state['Error']) -Level ERROR -Quiet; Add-LogLine 'Add direct member failed. See the log file.'; if ($ctx.DlgState.CloseRequested) { $ctx.Dialog.Close() }; return }
             if ($state['Result']) {
                 Add-LogLine ('Added "{0}" to {1}.' -f $ctx.Name, $ctx.CollectionName)
                 $ctx.Input.Text = ''
@@ -3851,6 +3934,7 @@ function Show-EditMembershipDialog {
             } else {
                 Add-LogLine ('Add direct member: no device was added for "{0}". The name must match one device exactly, and the site lookup must work. See the log for the reason.' -f $ctx.Name)
             }
+            if ($ctx.DlgState.CloseRequested) { $ctx.Dialog.Close() }
         }
     })
 
@@ -3862,15 +3946,20 @@ function Show-EditMembershipDialog {
         }
         $names = @{}
         foreach ($r in $rows) { $names[[string][int]$r.ResourceID] = [string]$r.Name }
-        Start-DirectMemberWrite -DlgState $dlgState -Kind 'Remove' -CollectionId $Collection.CollectionID -Argument @(,@($rows | ForEach-Object { [int]$_.ResourceID })) -Button @($btnAddDevice, $btnRemoveSel, $btnReloadMembers) -Context @{ Names = $names; CollectionName = $Collection.Name; Reload = $reload; DlgState = $dlgState } -OnDone {
+        Start-DirectMemberWrite -DlgState $dlgState -Kind 'Remove' -CollectionId $Collection.CollectionID -Argument @(,@($rows | ForEach-Object { [int]$_.ResourceID })) -Button @($btnAddDevice, $btnRemoveSel, $btnReloadMembers) -Context @{ Names = $names; CollectionName = $Collection.Name; Reload = $reload; DlgState = $dlgState; Dialog = $dlg } -OnDone {
             param($state)
             $ctx = $state['Context']
             foreach ($b in $state['Button']) { $b.IsEnabled = $true }
             $ctx.DlgState.Write = $null
-            if ($state['Error']) { Write-Log ('Remove failed: {0}' -f $state['Error']) -Level ERROR -Quiet; Add-LogLine 'Remove failed. See the log file.'; & $ctx.Reload; return }
+            if ($state['Error']) { Write-Log ('Remove failed: {0}' -f $state['Error']) -Level ERROR -Quiet; Add-LogLine 'Remove failed. See the log file.'; if ($ctx.DlgState.CloseRequested) { $ctx.Dialog.Close() } else { & $ctx.Reload }; return }
             foreach ($id in @($state['Result'])) { Add-LogLine ('Removed "{0}" (ResourceID {1}) from {2}.' -f $ctx.Names[[string]$id], $id, $ctx.CollectionName) }
             foreach ($note in @($state['Notes'])) { $p = ([string]$note) -split '\|', 2; Write-Log ('Remove failed for ResourceID {0}: {1}' -f $p[0], $p[1]) -Level ERROR -Quiet; Add-LogLine ('Remove failed for ResourceID {0}. See the log file.' -f $p[0]) }
-            & $ctx.Reload
+            if ($state['Cancel']) {
+                $failedIds = @(@($state['Notes']) | ForEach-Object { (([string]$_) -split '\|', 2)[0] })
+                $left = @($ctx.Names.Keys | Where-Object { @($state['Result'] | ForEach-Object { [string]$_ }) -notcontains $_ -and $failedIds -notcontains $_ })
+                if ($left.Count) { Add-LogLine ('Remove cancelled: {0} member(s) were not removed: {1}' -f $left.Count, (@($left | ForEach-Object { $ctx.Names[$_] }) -join ', ')) }
+            }
+            if ($ctx.DlgState.CloseRequested) { $ctx.Dialog.Close() } else { & $ctx.Reload }
         }
     })
     $btnReloadMembers.Add_Click({ & $reload })
@@ -3955,7 +4044,7 @@ function Show-ApplyTemplateDialog {
             <TextBox x:Name="txtRuleName" ToolTip="Enter the name of the query rule." FontSize="12" Padding="6,4,6,4"/>
         </StackPanel>
         <TextBlock Grid.Row="3" Text="Expanded WQL" FontSize="11" FontWeight="Bold" Margin="0,12,0,4" Foreground="{DynamicResource MahApps.Brushes.Gray1}"/>
-        <TextBox x:Name="txtExpanded" Grid.Row="4" IsReadOnly="True"
+        <TextBox x:Name="txtExpanded" Grid.Row="4" IsReadOnly="True" ToolTip="The query of the template with its values filled in, read only."
                  AcceptsReturn="True" TextWrapping="NoWrap"
                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                  FontFamily="Cascadia Code, Consolas, Courier New" FontSize="12" Padding="8"
@@ -3964,7 +4053,7 @@ function Show-ApplyTemplateDialog {
                  BorderThickness="1"
                  BorderBrush="{DynamicResource MahApps.Brushes.Gray8}"/>
         <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button x:Name="btnOk"     Content="Apply"  Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
+            <Button x:Name="btnOk"     Content="Apply" ToolTip="Add the expanded query as a query rule to the target collection."  Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
             <Button x:Name="btnCancel" Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
         </StackPanel>
     </Grid>
@@ -4009,7 +4098,10 @@ function Show-ApplyTemplateDialog {
             return
         }
         try {
-            Add-QueryRule -CollectionId $target.CollectionID -RuleName $ruleName -QueryExpression ([string]$txtExpanded.Text)
+            [void](Invoke-SiteAction -Owner $dlg -Title 'Apply Template' -Message ('Adding the rule to {0}...' -f $target.Name) -ArgumentList ([string]$target.CollectionID), $ruleName, ([string]$txtExpanded.Text) -ScriptBlock {
+                    param($State, $CollectionId, $Name, $Wql)
+                    Add-QueryRule -CollectionId $CollectionId -RuleName $Name -QueryExpression $Wql
+                })
             Add-LogLine ('Applied template "{0}" as rule "{1}" on {2}.' -f $script:CurrentTemplate.Name, $ruleName, $target.Name)
             $script:ApplyTplResult = $true
             $dlg.DialogResult = $true
@@ -4056,7 +4148,10 @@ $btnEvaluateColl.Add_Click({
         return
     }
     try {
-        Invoke-CollectionEvaluation -CollectionId $row.CollectionID
+        [void](Invoke-SiteAction -Title 'Evaluate Membership' -Message ('Requesting an evaluation of {0}...' -f $row.Name) -ArgumentList ([string]$row.CollectionID) -ScriptBlock {
+                param($State, $CollectionId)
+                Invoke-CollectionEvaluation -CollectionId $CollectionId
+            })
         Add-LogLine ('Triggered membership evaluation for {0}.' -f $row.Name)
     } catch {
         Write-Log ('Evaluate failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'Evaluate failed. See the log file.'
@@ -4073,11 +4168,15 @@ $btnRemoveColl.Add_Click({
         return
     }
     try {
-        $ok = Remove-ManagedCollection -CollectionId $row.CollectionID
+        $ok = Invoke-SiteAction -Title 'Remove Collection' -Message ('Deleting collection {0}...' -f $row.Name) -ArgumentList ([string]$row.CollectionID) -ScriptBlock {
+            param($State, $CollectionId)
+            $State['Result'] = [bool](Remove-ManagedCollection -CollectionId $CollectionId)
+        }
         if ($ok) {
             Add-LogLine ('Removed collection "{0}" ({1}).' -f $row.Name, $row.CollectionID)
             Invoke-Refresh
         }
+        else { Add-LogLine ('Collection "{0}" ({1}) was not deleted. The log file has the details.' -f $row.Name, $row.CollectionID) }
     } catch {
         Write-Log ('Remove failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'Remove failed. See the log file.'
     }
@@ -4139,6 +4238,7 @@ $btnExportHtml.Add_Click({
 function Show-OptionsDialog {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification='Modal dialog show / dispose; reads as a single action.')]
     param()
+    if (Test-SiteWriteBlock -Action 'Options') { return }
 
     $dlgXaml = @'
 <Controls:MetroWindow
@@ -4371,6 +4471,12 @@ $btnOptions.Add_Click({ Show-OptionsDialog })
 $global:WindowStatePath = Join-Path $PSScriptRoot 'CCM.windowstate.json'
 
 $window.Add_Closing({
+    param($s, $e)
+    $null = $s
+    # A site change in progress is not cut off: the window stays until the change has reported.
+    if (Test-SuiteUiWorkActive) { $e.Cancel = $true; return }
+    if (Test-SiteWriteBlock -Action 'Close') { $e.Cancel = $true; return }
+    Close-SuiteBgRunspace -Runspace $script:SiteActionRunspace
     Save-WindowState -Window $window -Path $global:WindowStatePath -ExtraState @{ ActiveView = $script:ActiveView }
     Stop-RulesLoad
     Dispose-BgWork

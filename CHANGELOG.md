@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Run query rule changes, new, copy, delete and evaluate collection in the background behind a progress dialog with Cancel.
+- Closing Edit Membership during a member change waits for the change. The log names the members that were not removed.
+- Keep the window open, and do not open Options, while a compliance change runs.
+- The window thread makes no connection to the site after a load. The background sessions connect themselves.
+
+### Added
+
+- Tooltips for the dialog buttons and the controls built in code that had none.
+- Tooltips for the catalog filter controls.
+
+### Fixed
+
+- A delete that did not delete the collection now says so in the log.
+
 ## [2026.11.22.0032] - 2026-11-22
 
 ## 3 changes: reports and site settings kept per site
