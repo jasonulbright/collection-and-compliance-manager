@@ -1,31 +1,37 @@
 # Changelog
 
-## [Unreleased]
+## [2026.12.01.0033] - 2026-12-01
+
+## 20 changes: collection changes off the window thread, tooltips and fixes
 
 ### Changed
 
-- Run query rule changes, new, copy, delete and evaluate collection in the background behind a progress dialog with Cancel.
-- Closing Edit Membership during a member change waits for the change. The log names the members that were not removed.
-- Keep the window open, and do not open Options, while a compliance change runs.
-- The window thread makes no connection to the site after a load. The background sessions connect themselves.
+- Run query rule changes, new, copy, delete and evaluate in the background with Cancel.
+- Wait for a running member change when Edit Membership closes.
+- Log the members that were not removed.
+- Keep the window open, and Options closed, while a compliance change runs.
+- Make no site connection on the window thread after a load.
 
 ### Added
 
-- Tooltips for the dialog buttons and the controls built in code that had none.
-- Tooltips for the catalog filter controls.
+- Add tooltips to the dialog buttons and the controls built in code.
+- Add tooltips to the catalog filter controls.
 
 ### Fixed
 
-- A delete that did not delete the collection now says so in the log.
-- A cancelled site action shows the cancel text and not its failure text.
-- Closing Edit Membership while the connection is made adds no member.
-- A write that is dropped because the window closed no longer says that nothing was changed.
-- Reject a handoff that is too deep to check or that is an array, and read and write one file for a relative path.
-- Report an error that a site action writes without stopping, with the result of the steps that finished.
-- Enter the site drive again when an earlier action left the location on another drive.
-- Drop a site action at once when Cancel is selected while the connection is made.
-- Dispose a background pipeline that was abandoned, after it stops.
+- Say in the log when a delete did not delete the collection.
+- Show the cancel text, not the failure text, for a cancelled site action.
+- Add no member when Edit Membership closes while connecting.
+- Stop saying that nothing changed when a closing window drops a write.
+- Reject a handoff that is too deep to check.
+- Reject a handoff that is an array.
+- Read and write one file for a relative handoff path.
+- Report an error that a site action writes without stopping, with the finished steps.
+- Enter the site drive again when an earlier action left another drive current.
+- Drop a read-only site action at once when Cancel is selected while connecting.
+- Dispose an abandoned background pipeline after it stops.
 - Stop the queued items of a read-only action at Cancel.
+- End the background session thread so the process no longer crashes on exit.
 
 ## [2026.11.22.0032] - 2026-11-22
 
@@ -299,6 +305,7 @@
 
 - Support -WhatIf and -Confirm in every function of the module that changes the site, including baseline deployment, remediation, drift tag, bulk removal and the catalog builder.
 - Read the compliance counts from the deployment summary. The assignment objects carry no counts.
+
 ## [2026.10.25.0013] - 2026-10-25
 
 ## 1 fix
