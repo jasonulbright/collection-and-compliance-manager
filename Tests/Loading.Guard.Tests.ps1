@@ -85,11 +85,13 @@ Describe 'Add and remove of direct members stay off the UI thread' {
         $helper | Should -Match 'IsEnabled = \$false'
     }
 
-    It 'turns the buttons on again and reloads the list when the write ends, and stops the write when the dialog closes' {
+    It 'turns the buttons on again and reloads the list when the write ends, and never cuts the write off when the dialog closes (Q-143)' {
         $dialog = Get-FunctionText -Name 'Show-EditMembershipDialog'
         ([regex]::Matches($dialog, 'IsEnabled = \$true')).Count | Should -BeGreaterOrEqual 2
         $dialog | Should -Match '& \$ctx\.Reload'
-        $dialog | Should -Match 'Stop-SuiteBgWork -Handle \$dlgState\.Write -Discard'
+        $dialog | Should -Not -Match 'Stop-SuiteBgWork -Handle \$dlgState\.Write'
+        $dialog | Should -Match '(?s)\$dlg\.Add_Closing\(\{.*?\$e\.Cancel = \$true.*?\$dlgState\.Write\.State\[''Cancel''\] = \$true'
+        $dialog | Should -Match 'Remove cancelled: \{0\} member\(s\) were not removed'
         $dialog | Should -Match 'Close-SuiteBgRunspace -Runspace \$dlgState\.WriteRunspace'
     }
 }

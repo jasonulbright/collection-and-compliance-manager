@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Run query rule changes, new, copy, delete and evaluate collection in the background behind a progress dialog with Cancel.
+- Closing Edit Membership during a member change waits for the change. The log names the members that were not removed.
+- Keep the window open, and do not open Options, while a compliance change runs.
+- The window thread makes no connection to the site after a load. The background sessions connect themselves.
+
+### Added
+
+- Tooltips for the dialog buttons and the controls built in code that had none.
+- Tooltips for the catalog filter controls.
+
+### Fixed
+
+- A delete that did not delete the collection now says so in the log.
+- A cancelled site action shows the cancel text and not its failure text.
+- Closing Edit Membership while the connection is made adds no member.
+- A write that is dropped because the window closed no longer says that nothing was changed.
+- Reject a handoff that is too deep to check or that is an array, and read and write one file for a relative path.
+- Report an error that a site action writes without stopping, with the result of the steps that finished.
+- Enter the site drive again when an earlier action left the location on another drive.
+- Drop a site action at once when Cancel is selected while the connection is made.
+- Dispose a background pipeline that was abandoned, after it stops.
+- Stop the queued items of a read-only action at Cancel.
+
 ## [2026.11.22.0032] - 2026-11-22
 
 ## 3 changes: reports and site settings kept per site
