@@ -3179,7 +3179,10 @@ $btnValidateWql.Add_Click({
             $State['Result'] = Test-WqlQuery -QueryExpression $Wql
         }
     }
-    catch {
+    catch [System.OperationCanceledException] {
+        $txtWqlValidation.Text = 'Validate cancelled. Nothing was changed.'
+        return
+    } catch {
         Write-Log ('Validate failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet
         $txtWqlValidation.Text = 'Validate failed. See the log file.'
         Add-LogLine $txtWqlValidation.Text
@@ -3365,7 +3368,8 @@ $script:SiteActionRunspace = $null
 
 function Invoke-SiteAction {
     # Runs one site call in the background and returns what the script block put in State['Result']. A failure and a
-    # cancel that stopped the call before it started are thrown, so the caller reports them as before.
+    # cancel that stopped the call before it started are thrown. A cancel is an OperationCanceledException, so that
+    # the caller shows the cancel text and not its failure text. Any other exception is a failure.
     param(
         [Parameter(Mandatory)][string]$Title,
         [Parameter(Mandatory)][string]$Message,
@@ -3381,9 +3385,13 @@ function Invoke-SiteAction {
         -ScriptBlock $ScriptBlock -ArgumentList $ArgumentList -ReadOnly:$ReadOnly `
         -SiteCode ([string]$global:Prefs.SiteCode) -SMSProvider ([string]$global:Prefs.SMSProvider)
     if ($work.Abandoned -or $work.State['Cancelled']) {
-        $cancelText = if ($work.Abandoned) { 'Cancelled. Nothing was changed.' } else { 'Cancelled before the call to the site. Nothing was changed.' }
+        # Dropped read-only work, and a Cancel while the connection was made, had not reached the site. A write that was
+        # dropped because the window closed can have changed the site, so the text does not say that nothing changed.
+        $cancelText = if ($work.Abandoned -and ($ReadOnly -or $work.NoSiteChange)) { 'Cancelled. Nothing was changed.' }
+        elseif ($work.Abandoned) { 'The window closed before the call ended. The result is not known. Check the site before you try again.' }
+        else { 'Cancelled before the call to the site. Nothing was changed.' }
         Add-LogLine ('{0}: {1}' -f $Title, $cancelText)
-        throw $cancelText
+        throw (New-Object System.OperationCanceledException($cancelText))
     }
     if ($work.Error) { throw $work.Error }
     if ($work.CancelRequested -and -not $ReadOnly) {
@@ -3407,6 +3415,8 @@ $btnAddRule.Add_Click({
             })
         Add-LogLine ('Added rule "{0}" to collection {1}.' -f $name, $coll.Name)
         Invoke-Refresh
+    } catch [System.OperationCanceledException] {
+        $txtWqlValidation.Text = 'Cancelled. See the log for what was changed.'
     } catch {
         Write-Log ('Add rule failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet
         $txtWqlValidation.Text = 'Add rule failed. See the log file.'
@@ -3431,6 +3441,8 @@ $btnUpdateRule.Add_Click({
             })
         Add-LogLine ('Updated rule "{0}" -> "{1}" on collection {2}.' -f $oldName, $name, $coll.Name)
         Invoke-Refresh
+    } catch [System.OperationCanceledException] {
+        $txtWqlValidation.Text = 'Cancelled. See the log for what was changed.'
     } catch {
         Write-Log ('Update rule failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet
         $txtWqlValidation.Text = 'Update rule failed. See the log file.'
@@ -3455,6 +3467,8 @@ $btnRemoveRule.Add_Click({
             })
         Add-LogLine ('Removed rule "{0}" from collection {1}.' -f $name, $coll.Name)
         Invoke-Refresh
+    } catch [System.OperationCanceledException] {
+        $txtWqlValidation.Text = 'Cancelled. See the log for what was changed.'
     } catch {
         Write-Log ('Remove rule failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet
         $txtWqlValidation.Text = 'Remove rule failed. See the log file.'
@@ -3626,6 +3640,8 @@ function Show-NewCollectionDialog {
             $script:NewCollResult = $true
             $dlg.DialogResult = $true
             $dlg.Close()
+        } catch [System.OperationCanceledException] {
+            $null = $_
         } catch {
             Write-Log ('New Collection failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'New Collection failed. See the log file.'
         }
@@ -3715,6 +3731,8 @@ function Show-CopyCollectionDialog {
             $script:CopyCollResult = $true
             $dlg.DialogResult = $true
             $dlg.Close()
+        } catch [System.OperationCanceledException] {
+            $null = $_
         } catch {
             Write-Log ('Copy failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'Copy failed. See the log file.'
         }
@@ -3746,6 +3764,8 @@ function Start-DirectMemberWrite {
         {
             param($State, $Provider, $Site, $CollectionId, $Name)
             if (-not (Test-CMConnection)) { if (-not (Connect-CMSite -SiteCode $Site -SMSProvider $Provider)) { throw 'The background session could not connect to the site.' } }
+            # Close during the connection asks the write to stop: no member is added after it.
+            if ($State['Cancel']) { throw (New-Object System.OperationCanceledException('The member add was cancelled before the call to the site.')) }
             $State['Result'] = [bool](Add-DirectMember -CollectionId $CollectionId -DeviceName $Name)
         }
     } else {
@@ -3927,6 +3947,7 @@ function Show-EditMembershipDialog {
             foreach ($b in $state['Button']) { $b.IsEnabled = $true }
             $ctx.DlgState.Write = $null
             if ($state['Error']) { Write-Log ('Add direct member failed: {0}' -f $state['Error']) -Level ERROR -Quiet; Add-LogLine 'Add direct member failed. See the log file.'; if ($ctx.DlgState.CloseRequested) { $ctx.Dialog.Close() }; return }
+            if ($state['Cancelled']) { Add-LogLine ('Add direct member cancelled: "{0}" was not added.' -f $ctx.Name); if ($ctx.DlgState.CloseRequested) { $ctx.Dialog.Close() }; return }
             if ($state['Result']) {
                 Add-LogLine ('Added "{0}" to {1}.' -f $ctx.Name, $ctx.CollectionName)
                 $ctx.Input.Text = ''
@@ -3955,8 +3976,12 @@ function Show-EditMembershipDialog {
             foreach ($id in @($state['Result'])) { Add-LogLine ('Removed "{0}" (ResourceID {1}) from {2}.' -f $ctx.Names[[string]$id], $id, $ctx.CollectionName) }
             foreach ($note in @($state['Notes'])) { $p = ([string]$note) -split '\|', 2; Write-Log ('Remove failed for ResourceID {0}: {1}' -f $p[0], $p[1]) -Level ERROR -Quiet; Add-LogLine ('Remove failed for ResourceID {0}. See the log file.' -f $p[0]) }
             if ($state['Cancel']) {
-                $failedIds = @(@($state['Notes']) | ForEach-Object { (([string]$_) -split '\|', 2)[0] })
-                $left = @($ctx.Names.Keys | Where-Object { @($state['Result'] | ForEach-Object { [string]$_ }) -notcontains $_ -and $failedIds -notcontains $_ })
+                # String-keyed sets, built once: the members of a large removal are not converted again for each ID.
+                $doneSet = New-Object 'System.Collections.Generic.HashSet[string]'
+                foreach ($id in @($state['Result'])) { [void]$doneSet.Add([string]$id) }
+                $failedSet = New-Object 'System.Collections.Generic.HashSet[string]'
+                foreach ($note in @($state['Notes'])) { [void]$failedSet.Add((([string]$note) -split '\|', 2)[0]) }
+                $left = @($ctx.Names.Keys | Where-Object { -not $doneSet.Contains([string]$_) -and -not $failedSet.Contains([string]$_) })
                 if ($left.Count) { Add-LogLine ('Remove cancelled: {0} member(s) were not removed: {1}' -f $left.Count, (@($left | ForEach-Object { $ctx.Names[$_] }) -join ', ')) }
             }
             if ($ctx.DlgState.CloseRequested) { $ctx.Dialog.Close() } else { & $ctx.Reload }
@@ -4106,6 +4131,8 @@ function Show-ApplyTemplateDialog {
             $script:ApplyTplResult = $true
             $dlg.DialogResult = $true
             $dlg.Close()
+        } catch [System.OperationCanceledException] {
+            $null = $_
         } catch {
             Write-Log ('Apply Template failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'Apply Template failed. See the log file.'
         }
@@ -4153,6 +4180,8 @@ $btnEvaluateColl.Add_Click({
                 Invoke-CollectionEvaluation -CollectionId $CollectionId
             })
         Add-LogLine ('Triggered membership evaluation for {0}.' -f $row.Name)
+    } catch [System.OperationCanceledException] {
+        $null = $_
     } catch {
         Write-Log ('Evaluate failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'Evaluate failed. See the log file.'
     }
@@ -4177,6 +4206,8 @@ $btnRemoveColl.Add_Click({
             Invoke-Refresh
         }
         else { Add-LogLine ('Collection "{0}" ({1}) was not deleted. The log file has the details.' -f $row.Name, $row.CollectionID) }
+    } catch [System.OperationCanceledException] {
+        $null = $_
     } catch {
         Write-Log ('Remove failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; Add-LogLine 'Remove failed. See the log file.'
     }

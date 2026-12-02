@@ -50,6 +50,101 @@ Describe 'The shared line after a late Cancel states no change' {
     }
 }
 
+Describe 'Invoke-SiteAction keeps a cancel apart from a failure' {
+    BeforeEach {
+        $script:SoLog = New-Object System.Collections.Generic.List[string]
+        . ([scriptblock]::Create((Get-ShellFunction -Name 'Invoke-SiteAction').Extent.Text))
+        function Invoke-SuiteUiWork {
+            param($Owner, $Runspace, $Title, $Message, $ScriptBlock, $ArgumentList, [switch]$ReadOnly, $SiteCode, $SMSProvider)
+            $null = $Owner, $Runspace, $Title, $Message, $ScriptBlock, $ArgumentList, $ReadOnly, $SiteCode, $SMSProvider
+            return $script:SoWork
+        }
+        $script:SiteActionRunspace = [pscustomobject]@{ RunspaceStateInfo = [pscustomobject]@{ State = 'Opened' } }
+        $global:Prefs = @{ SiteCode = 'XYZ'; SMSProvider = 'provider.example' }
+        $window = $null
+    }
+
+    It 'throws a cancellation, with the text, for work that was dropped before it reached the site' {
+        $script:SoWork = [pscustomobject]@{ Result = $null; Error = $null; CancelRequested = $true; Abandoned = $true; NoSiteChange = $true; State = @{} }
+        $thrown = $null
+        try { Invoke-SiteAction -Title 'Change' -Message 'Working...' -ScriptBlock { } } catch { $thrown = $_.Exception }
+        $thrown | Should -BeOfType ([System.OperationCanceledException])
+        $thrown.Message | Should -Be 'Cancelled. Nothing was changed.'
+        $script:SoLog.Count | Should -Be 1
+    }
+
+    It 'does not say that nothing changed for a write that was dropped after it could have reached the site' {
+        $script:SoWork = [pscustomobject]@{ Result = $null; Error = $null; CancelRequested = $true; Abandoned = $true; NoSiteChange = $false; State = @{} }
+        $thrown = $null
+        try { Invoke-SiteAction -Title 'Change' -Message 'Working...' -ScriptBlock { } } catch { $thrown = $_.Exception }
+        $thrown | Should -BeOfType ([System.OperationCanceledException])
+        $thrown.Message | Should -Match 'The result is not known'
+        $thrown.Message | Should -Not -Match 'Nothing was changed'
+    }
+
+    It 'throws a cancellation when Cancel stopped the call before it started' {
+        $script:SoWork = [pscustomobject]@{ Result = $null; Error = $null; CancelRequested = $true; Abandoned = $false; NoSiteChange = $false; State = @{ Cancelled = $true } }
+        $thrown = $null
+        try { Invoke-SiteAction -Title 'Change' -Message 'Working...' -ScriptBlock { } } catch { $thrown = $_.Exception }
+        $thrown | Should -BeOfType ([System.OperationCanceledException])
+        $thrown.Message | Should -Be 'Cancelled before the call to the site. Nothing was changed.'
+    }
+
+    It 'throws the error of the call as a failure, not as a cancellation' {
+        $script:SoWork = [pscustomobject]@{ Result = $null; Error = 'x'; CancelRequested = $false; Abandoned = $false; NoSiteChange = $false; State = @{} }
+        $thrown = $null
+        try { Invoke-SiteAction -Title 'Change' -Message 'Working...' -ScriptBlock { } } catch { $thrown = $_.Exception }
+        $thrown | Should -Not -BeNullOrEmpty
+        $thrown | Should -Not -BeOfType ([System.OperationCanceledException])
+        $thrown.Message | Should -Be 'x'
+        $script:SoLog.Count | Should -Be 0
+    }
+
+    It 'logs no late-cancel line for read-only work that ended after Cancel' {
+        $script:SoWork = [pscustomobject]@{ Result = 'r'; Error = $null; CancelRequested = $true; Abandoned = $false; NoSiteChange = $false; State = @{} }
+        Invoke-SiteAction -ReadOnly -Title 'Read' -Message 'Working...' -ScriptBlock { } | Should -Be 'r'
+        $script:SoLog.Count | Should -Be 0
+    }
+}
+
+Describe 'A cancelled action does not report a failure' {
+    BeforeEach { $script:SoLog = New-Object System.Collections.Generic.List[string]; $script:SoRefreshed = 0 }
+
+    It 'Remove Collection logs no failure line when the call was cancelled' {
+        function Invoke-SiteAction { param($Title, $Message, $ArgumentList, $ScriptBlock) $null = $Title, $Message, $ArgumentList, $ScriptBlock; throw (New-Object System.OperationCanceledException('Cancelled. Nothing was changed.')) }
+        $gridCollections = [pscustomobject]@{ SelectedItem = [pscustomobject]@{ Name = 'Pilot'; CollectionID = 'XYZ00001'; IsBuiltIn = $false } }
+        $window = $null
+        & (Get-ClickHandler -Within $script:SoAst -Button 'btnRemoveColl')
+        $script:SoLog -join '|' | Should -Not -Match 'Remove failed'
+    }
+
+    It 'Remove Collection still logs a failure for another exception' {
+        function Invoke-SiteAction { param($Title, $Message, $ArgumentList, $ScriptBlock) $null = $Title, $Message, $ArgumentList, $ScriptBlock; throw 'provider down' }
+        $gridCollections = [pscustomobject]@{ SelectedItem = [pscustomobject]@{ Name = 'Pilot'; CollectionID = 'XYZ00001'; IsBuiltIn = $false } }
+        $window = $null
+        & (Get-ClickHandler -Within $script:SoAst -Button 'btnRemoveColl')
+        $script:SoLog -join '|' | Should -Match 'Remove failed'
+    }
+}
+
+Describe 'The member dialog write' {
+    It 'checks the cancel flag after the connection and before the add call' {
+        $text = (Get-ShellFunction -Name 'Start-DirectMemberWrite').Extent.Text
+        $connect = $text.IndexOf('Connect-CMSite')
+        $cancel = $text.IndexOf("`$State['Cancel']", $connect)
+        $add = $text.IndexOf('Add-DirectMember')
+        $connect | Should -BeGreaterThan 0
+        $cancel | Should -BeGreaterThan $connect
+        $add | Should -BeGreaterThan $cancel
+    }
+
+    It 'builds string sets of the completed and failed IDs once for the list of members that were not removed' {
+        $text = (Get-ShellFunction -Name 'Show-EditMembershipDialog').Extent.Text
+        $text | Should -Match 'HashSet\[string\]'
+        $text | Should -Not -Match 'notcontains \$_ -and \$failedIds'
+    }
+}
+
 Describe 'Remove Collection states the real result' {
     BeforeEach { $script:SoLog = New-Object System.Collections.Generic.List[string]; $script:SoRefreshed = 0 }
 
