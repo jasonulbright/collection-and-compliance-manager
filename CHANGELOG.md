@@ -1,5 +1,17 @@
 # Changelog
 
+## [2026.12.05.0034] - 2026-12-05
+
+## 5 fixes: connections and catalog builders work with a site saved twice
+
+### Fixed
+
+- Connect when the ConfigMgr console saved one site twice.
+- Run the catalog builders when the console saved one site twice.
+- Keep the site drive only when DNS confirms a short or full server name.
+- Name the site server in the connection log line.
+- Reconnect when the SUITE_CM_PROVIDER variable names another server.
+
 ## [2026.12.01.0033] - 2026-12-01
 
 ## 20 changes: collection changes off the window thread, tooltips and fixes
