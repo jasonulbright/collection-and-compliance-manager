@@ -1,8 +1,8 @@
 # Changelog
 
-## [2026.12.04.0034] - 2026-12-04
+## [2026.12.05.0034] - 2026-12-05
 
-## 7 fixes: connections and catalog builders work with a site saved twice
+## 9 fixes: connections and catalog builders work with a site saved twice
 
 ### Fixed
 
@@ -13,6 +13,8 @@
 - Keep the site drive only when DNS confirms a short or full server name.
 - Name the site server in the connection log line.
 - Reconnect when the SUITE_CM_PROVIDER variable names another server.
+- Deploy a catalog entry only to the site and SMS Provider of Options.
+- Put back a site drive that a catalog builder replaced, and name both servers.
 
 ## [2026.12.01.0033] - 2026-12-01
 
