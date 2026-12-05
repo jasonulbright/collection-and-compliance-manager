@@ -45,9 +45,10 @@ BeforeAll {
                     $global:Drive = [pscustomobject]@{ Name = 'ZZQ'; Root = 'newcm' }
                     $global:RestoreFails = $RestoreFails
                     function global:Get-PSDrive { [CmdletBinding()] param($Name, $PSProvider) $global:Drive }
-                    function global:Remove-PSDrive { [CmdletBinding(SupportsShouldProcess)] param($Name, [switch]$Force) $global:Drive = $null }
+                    function global:Remove-PSDrive { [CmdletBinding(SupportsShouldProcess)] param($Name, [switch]$Force) if ($PSCmdlet.ShouldProcess($Name)) { $global:Drive = $null } }
                     function global:New-PSDrive {
-                        [CmdletBinding(SupportsShouldProcess)] param($Name, $PSProvider, $Root, $Description, $Scope, $Credential)
+                        [CmdletBinding(SupportsShouldProcess)] param($Name, $PSProvider, $Root, $Description, $Scope, [System.Management.Automation.PSCredential][System.Management.Automation.Credential()]$Credential)
+                        $null = $PSCmdlet.ShouldProcess($Name)
                         if ($global:RestoreFails) { throw "The server $Root does not answer." }
                         $global:Drive = [pscustomobject]@{ Name = $Name; Root = $Root }
                     }
@@ -78,16 +79,16 @@ BeforeAll {
     }
 
     function script:Invoke-DriveStep {
-        param([string]$DriveRoot, [string]$Server, [string]$Current = 'C', [string[]]$NewFailsFor = @(), [switch]$NoSite, [switch]$End, [switch]$WithCredential, [switch]$Gone)
+        param([string]$DriveRoot, [string]$Server, [string]$Current = 'C', [string[]]$NewFailsFor = @(), [switch]$NoSite, [switch]$End, [switch]$WithAccount, [switch]$Gone)
         $shell = [powershell]::Create()
         try {
             [void]$shell.AddScript({
-                    param($Functions, $DriveRoot, $Server, $Current, $NewFailsFor, $NoSite, $End, $WithCredential, $Gone)
+                    param($Functions, $DriveRoot, $Server, $Current, $NewFailsFor, $NoSite, $End, $WithAccount, $Gone)
                     $global:Calls = New-Object System.Collections.Generic.List[string]
                     $global:Credentials = New-Object System.Collections.Generic.List[string]
                     $global:Gone = $Gone
                     $credential = [System.Management.Automation.PSCredential]::Empty
-                    if ($WithCredential) { $credential = New-Object System.Management.Automation.PSCredential('contoso\zz-user', (New-Object System.Security.SecureString)) }
+                    if ($WithAccount) { $credential = New-Object System.Management.Automation.PSCredential('contoso\zz-user', (New-Object System.Security.SecureString)) }
                     $global:Drive = if ($DriveRoot) { [pscustomobject]@{ Name = 'ZZQ'; Root = $DriveRoot; Description = 'the console drive'; Credential = $credential } }
                     $global:Current = $Current
                     $global:NewFailsFor = @($NewFailsFor)
@@ -95,10 +96,12 @@ BeforeAll {
                     function global:Get-PSDrive { [CmdletBinding()] param($Name, $PSProvider) $global:Drive }
                     function global:Remove-PSDrive {
                         [CmdletBinding(SupportsShouldProcess)] param($Name, [switch]$Force)
+                        $null = $PSCmdlet.ShouldProcess($Name)
                         $global:Calls.Add("remove $($global:Drive.Root)"); $global:Drive = $null
                     }
                     function global:New-PSDrive {
-                        [CmdletBinding(SupportsShouldProcess)] param($Name, $PSProvider, $Root, $Description, $Scope, $Credential)
+                        [CmdletBinding(SupportsShouldProcess)] param($Name, $PSProvider, $Root, $Description, $Scope, [System.Management.Automation.PSCredential][System.Management.Automation.Credential()]$Credential)
+                        $null = $PSCmdlet.ShouldProcess($Name)
                         if ($global:NewFailsFor -contains $Root) { throw "The server $Root does not answer." }
                         $global:Credentials.Add("$Root $(if ($PSBoundParameters.ContainsKey('Credential')) { $Credential.UserName } else { '-' })")
                         $global:Calls.Add("new $Root $Scope"); $global:Drive = [pscustomobject]@{ Name = $Name; Root = $Root; Description = $Description; Credential = $Credential }
@@ -124,7 +127,7 @@ BeforeAll {
                     catch { $failure = $_.Exception.Message }
                     if ($End -and -not $failure) { Exit-CMSiteDrive }
                     [pscustomobject]@{ Failure = $failure; Calls = @($global:Calls); Root = [string]$global:Drive.Root; Description = [string]$global:Drive.Description; Current = $global:Current; Credentials = @($global:Credentials) }
-                }).AddArgument($script:Reference + "`n" + $script:ExitReference).AddArgument($DriveRoot).AddArgument($Server).AddArgument($Current).AddArgument($NewFailsFor).AddArgument([bool]$NoSite).AddArgument([bool]$End).AddArgument([bool]$WithCredential).AddArgument([bool]$Gone)
+                }).AddArgument($script:Reference + "`n" + $script:ExitReference).AddArgument($DriveRoot).AddArgument($Server).AddArgument($Current).AddArgument($NewFailsFor).AddArgument([bool]$NoSite).AddArgument([bool]$End).AddArgument([bool]$WithAccount).AddArgument([bool]$Gone)
             return @($shell.Invoke())[0]
         }
         finally { $shell.Dispose() }
@@ -170,7 +173,7 @@ Describe 'The drive step' {
     }
 
     It 'puts the replaced drive back with its credential' {
-        $r = Invoke-DriveStep -DriveRoot 'oldcm' -Server 'newcm' -End -WithCredential
+        $r = Invoke-DriveStep -DriveRoot 'oldcm' -Server 'newcm' -End -WithAccount
         $r.Credentials | Should -Be @('newcm -', 'oldcm contoso\zz-user')
     }
 
@@ -180,7 +183,7 @@ Describe 'The drive step' {
     }
 
     It 'gives the credential back when the other server cannot be reached' {
-        $r = Invoke-DriveStep -DriveRoot 'oldcm' -Server 'newcm' -NewFailsFor 'newcm' -WithCredential
+        $r = Invoke-DriveStep -DriveRoot 'oldcm' -Server 'newcm' -NewFailsFor 'newcm' -WithAccount
         $r.Credentials | Should -Be @('oldcm contoso\zz-user')
     }
 
