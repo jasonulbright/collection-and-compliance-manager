@@ -2,7 +2,7 @@
 
 ## [2026.12.05.0034] - 2026-12-05
 
-## 18 fixes: connections and catalog builders work with a site saved twice
+## 19 fixes: connections and catalog builders work with a site saved twice
 
 ### Fixed
 
@@ -19,11 +19,12 @@
 - Reconnect when the site drive names another server than the provider.
 - Write the shared site file from one process at a time.
 - Report a save that could not update the shared site file.
-- Copy old site data again at the next start while a conflict is open.
+- Retry old site data after a conflict, and keep files already copied.
 - Take only a three-character site code in the catalog builders.
 - Remove a site drive that a catalog builder made when it ends.
 - Run a catalog builder only when it is connected to your site.
 - Return to your location only when your site drive is back.
+- Write a warning to the log when settings are not saved completely.
 
 ## [2026.12.01.0033] - 2026-12-01
 

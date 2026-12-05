@@ -113,7 +113,7 @@ function Save-CmPreferences {
     # The shipped Catalog folder is never stored: an empty value stands for it.
     $toSave = $Prefs.Clone()
     if ($toSave.ContainsKey('CatalogPath')) { $toSave['CatalogPath'] = ConvertTo-CcmCatalogPref -Value ([string]$toSave['CatalogPath']) -ToolRoot $PSScriptRoot }
-    [void](Save-SuiteToolPrefs -Path $global:PrefsPath -Settings $toSave -Site $site -SiteKeys @('SiteCode', 'SMSProvider'))
+    if (-not (Save-SuiteToolPrefs -Path $global:PrefsPath -Settings $toSave -Site $site -SiteKeys @('SiteCode', 'SMSProvider'))) { try { Write-Log 'The settings were not saved completely. The next save tries again.' -Level WARN -Quiet } catch { $null = $_ } }
 }
 
 # The catalog folder in use: the path of the user, else the Catalog folder beside the script.
