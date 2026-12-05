@@ -14,7 +14,7 @@
 - Name the site server in the connection log line.
 - Reconnect when the SUITE_CM_PROVIDER variable names another server.
 - Deploy a catalog entry only to the site and SMS Provider of Options.
-- Put back a site drive that a catalog builder replaced, and name both servers.
+- Put back a site drive that a catalog builder replaced, with its credential, and name both servers.
 
 ## [2026.12.01.0033] - 2026-12-01
 
