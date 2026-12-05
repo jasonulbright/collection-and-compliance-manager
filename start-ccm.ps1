@@ -18,7 +18,7 @@
 
 .NOTES
     ScriptName : start-ccm.ps1
-    Version    : 2026.12.05.0034
+    Version    : 2026.12.04.0034
 #>
 
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification='Per feedback_ps_wpf_handler_rules.md and PS51-WPF-001..003: flat-.ps1 GetNewClosure strips $script: scope. $global: survives closure scope-strip and keeps shared mutable state reachable from closure-captured handlers.')]
@@ -1766,7 +1766,7 @@ function Invoke-CreateDependency {
 
     if (Test-BgBusy) { return }
     Initialize-BgRunspace
-    Add-LogLine ('Creating dependency ''{0}'' with {1}...' -f $Dependency.Name, (Split-Path -Leaf $creator))
+    Add-LogLine ('Creating dependency ''{0}'' with {1} on {2}...' -f $Dependency.Name, (Split-Path -Leaf $creator), $global:Prefs.SMSProvider)
     Set-StatusText ('Creating dependency {0}...' -f $Dependency.Name)
 
     $state = [hashtable]::Synchronized(@{ Done = $false; Output = @(); ExitCode = $null; ErrorMsg = $null })
@@ -1887,6 +1887,19 @@ function Invoke-CatalogDeploy {
     $timer.Start()
 }
 
+function Get-CatalogDeployMessage {
+    # The question before a deploy. It names the site and the SMS Provider that the builder writes to.
+    param([Parameter(Mandatory)]$Entry, [Parameter(Mandatory)][hashtable]$Values)
+    $mode = if ([bool]$Values['DetectOnly']) { 'Detect only (no remediation)' } else { 'Detect + Remediate' }
+    $targets = @()
+    foreach ($k in $Values.Keys) { if ($k -match 'Collection' -and [string]$Values[$k]) { $targets += [string]$Values[$k] } }
+    $cis = (@($Entry.Produces.ConfigurationItems) -join "`r`n  ")
+    $cbs = (@($Entry.Produces.ConfigurationBaselines) -join "`r`n  ")
+    $msg = ("Deploy '{0}' to site {5} on {6}?`r`n`r`nConfiguration Items:`r`n  {1}`r`n`r`nConfiguration Baselines:`r`n  {2}`r`n`r`nMode: {3}`r`nTarget collection(s): {4}" -f `
+        $Entry.DisplayName, $cis, $cbs, $mode, $(if ($targets.Count) { $targets -join ', ' } else { '(none specified)' }), [string]$Values['SiteCode'], [string]$Values['SiteServer'])
+    return $msg
+}
+
 $btnCatDeploy.Add_Click({
     $row = $gridCatalog.SelectedItem
     if (-not $row) { return }
@@ -1900,13 +1913,7 @@ $btnCatDeploy.Add_Click({
     $values = Show-CatalogDeployDialog -Entry $entry
     if (-not $values) { return }
 
-    $mode = if ([bool]$values['DetectOnly']) { 'Detect only (no remediation)' } else { 'Detect + Remediate' }
-    $targets = @()
-    foreach ($k in $values.Keys) { if ($k -match 'Collection' -and [string]$values[$k]) { $targets += [string]$values[$k] } }
-    $cis = (@($entry.Produces.ConfigurationItems) -join "`r`n  ")
-    $cbs = (@($entry.Produces.ConfigurationBaselines) -join "`r`n  ")
-    $msg = ("Deploy '{0}'?`r`n`r`nConfiguration Items:`r`n  {1}`r`n`r`nConfiguration Baselines:`r`n  {2}`r`n`r`nMode: {3}`r`nTarget collection(s): {4}" -f `
-        $entry.DisplayName, $cis, $cbs, $mode, $(if ($targets.Count) { $targets -join ', ' } else { '(none specified)' }))
+    $msg = Get-CatalogDeployMessage -Entry $entry -Values $values
 
     if (Show-ConfirmDialog -Title 'Confirm Deploy' -Message $msg -Owner $window) {
         Invoke-CatalogDeploy -Entry $entry -Values $values

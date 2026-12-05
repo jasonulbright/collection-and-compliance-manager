@@ -1,13 +1,15 @@
 # Changelog
 
-## [2026.12.05.0034] - 2026-12-05
+## [2026.12.04.0034] - 2026-12-04
 
-## 5 fixes: connections and catalog builders work with a site saved twice
+## 7 fixes: connections and catalog builders work with a site saved twice
 
 ### Fixed
 
 - Connect when the ConfigMgr console saved one site twice.
 - Run the catalog builders when the console saved one site twice.
+- Write catalog entries only to the SMS Provider that you name.
+- Name the site and SMS Provider in the catalog deploy question.
 - Keep the site drive only when DNS confirms a short or full server name.
 - Name the site server in the connection log line.
 - Reconnect when the SUITE_CM_PROVIDER variable names another server.
