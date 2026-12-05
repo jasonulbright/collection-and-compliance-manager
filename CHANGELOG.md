@@ -2,7 +2,7 @@
 
 ## [2026.12.05.0034] - 2026-12-05
 
-## 9 fixes: connections and catalog builders work with a site saved twice
+## 18 fixes: connections and catalog builders work with a site saved twice
 
 ### Fixed
 
@@ -10,11 +10,20 @@
 - Run the catalog builders when the console saved one site twice.
 - Write catalog entries only to the SMS Provider that you name.
 - Name the site and SMS Provider in the catalog deploy question.
-- Keep the site drive only when DNS confirms a short or full server name.
+- Keep a drive for the other form of the server name only when confirmed.
 - Name the site server in the connection log line.
-- Reconnect when the SUITE_CM_PROVIDER variable names another server.
+- Reconnect when SUITE_CM_PROVIDER names another server and no provider is given.
 - Deploy a catalog entry only to the site and SMS Provider of Options.
 - Put back a site drive that a catalog builder replaced, with its credential, and name both servers.
+- Refuse a connection to another site than the one asked for.
+- Reconnect when the site drive names another server than the provider.
+- Write the shared site file from one process at a time.
+- Report a save that could not update the shared site file.
+- Copy old site data again at the next start while a conflict is open.
+- Take only a three-character site code in the catalog builders.
+- Remove a site drive that a catalog builder made when it ends.
+- Run a catalog builder only when it is connected to your site.
+- Return to your location only when your site drive is back.
 
 ## [2026.12.01.0033] - 2026-12-01
 
