@@ -1,5 +1,31 @@
 # Changelog
 
+## [2026.12.05.0034] - 2026-12-05
+
+## 19 fixes: connections and catalog builders work with a site saved twice
+
+### Fixed
+
+- Connect when the ConfigMgr console saved one site twice.
+- Run the catalog builders when the console saved one site twice.
+- Write catalog entries only to the SMS Provider that you name.
+- Name the site and SMS Provider in the catalog deploy question.
+- Keep a drive for the other form of the server name only when confirmed.
+- Name the site server in the connection log line.
+- Reconnect when SUITE_CM_PROVIDER names another server and no provider is given.
+- Deploy a catalog entry only to the site and SMS Provider of Options.
+- Put back a site drive that a catalog builder replaced, with its credential, and name both servers.
+- Refuse a connection to another site than the one asked for.
+- Reconnect when the site drive names another server than the provider.
+- Write the shared site file from one process at a time.
+- Report a save that could not update the shared site file.
+- Retry old site data after a conflict, and keep files already copied.
+- Take only a three-character site code in the catalog builders.
+- Remove a site drive that a catalog builder made when it ends.
+- Run a catalog builder only when it is connected to your site.
+- Return to your location only when your site drive is back.
+- Write a warning to the log when settings are not saved completely.
+
 ## [2026.12.01.0033] - 2026-12-01
 
 ## 20 changes: collection changes off the window thread, tooltips and fixes

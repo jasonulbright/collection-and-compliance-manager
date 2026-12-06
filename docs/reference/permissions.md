@@ -19,7 +19,7 @@ Use it to set up an account, or to find out why a read or a change is refused.
 | **Validate Query** and **Preview Results** | Read access. They run a query and change nothing. |
 | **New Collection**, **Copy...**, **Evaluate**, **Edit Membership...**, **Remove...** | Create, modify and delete rights for device collections. |
 | **Add Rule**, **Update Rule**, **Remove...** in the WQL Editor, **Apply to Collection...** | Modify rights for the device collection. |
-| **Deploy...** | Rights to create configuration items and baselines, and to deploy them. |
+| **Deploy...** | Read access to the site, and rights to create configuration items and baselines and to deploy them. The catalog script reads the site before it creates anything. |
 | Deployment buttons of Live CI/CB, and the Editor buttons | Modify rights for baseline deployments and configuration items. |
 
 ## Steps
