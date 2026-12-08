@@ -1681,7 +1681,7 @@ function Show-CatalogDeployDialog {
         if ($pname -in 'SiteCode', 'SiteServer') {
             # The dependency check and the baseline tag use the connection of the window, so the builder writes to the site of Options.
             $ctl.IsReadOnly = $true
-            $ctl.ToolTip = 'The value comes from Options. Change it there.'
+            $ctl.ToolTip = 'Change this value in Options.'
         }
         [void]$row.Children.Add($ctl)
         [void]$panelForm.Children.Add($row)
@@ -3885,7 +3885,7 @@ function Show-EditMembershipDialog {
                   RowHeaderWidth="0" BorderThickness="0" FontSize="11">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Name"        Width="2*" Binding="{Binding Name}"/>
-                <DataGridTextColumn Header="Resource ID" Width="120" Binding="{Binding ResourceID}"/>
+                <DataGridTextColumn Header="Resource ID" Width="120" Binding="{Binding ResourceID}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource MahApps.Styles.DataGridColumnHeader}"><Setter Property="ToolTip" Value="The ID that ConfigMgr gives to the device resource."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
                 <DataGridTextColumn Header="Domain"      Width="*"  Binding="{Binding Domain}"/>
             </DataGrid.Columns>
         </DataGrid>
@@ -4449,7 +4449,7 @@ function Show-OptionsDialog {
     # The launcher chooses the site. A tool that is open keeps its site until it restarts.
     if ($script:Site.Active) {
         $txtSiteCode.IsReadOnly = $true
-        $txtSiteCode.ToolTip = 'The site is chosen in the AppPackager Suite launcher. Restart this tool after you change it.'
+        $txtSiteCode.ToolTip = 'Change the site in the AppPackager Suite launcher, then restart this tool.'
     }
     # An empty box means the Catalog folder of the tool. The line below the box shows the folder in use.
     $toolRoot = $PSScriptRoot

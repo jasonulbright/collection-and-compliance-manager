@@ -713,7 +713,7 @@
                                   ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
                                   CellStyle="{StaticResource GridCellStyle}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="" Width="28" Binding="{Binding StatusGlyph}"/>
+                                <DataGridTextColumn Header="" Width="28" Binding="{Binding StatusGlyph}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The status of the row, shown as a symbol."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
                                 <DataGridTextColumn Header="Name" Width="2*" Binding="{Binding DisplayName}"/>
                                 <DataGridTextColumn Header="Subcategory" Width="130" Binding="{Binding Subcategory}"/>
                                 <DataGridTextColumn Header="Severity" Width="90" Binding="{Binding Severity}"/>
