@@ -1609,7 +1609,7 @@ function Show-CatalogDeployDialog {
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="btnDeploy" ToolTip="Deploy the catalog entry to the site with the values above."       Content="Deploy" Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
-                    <Button x:Name="btnDeployCancel" ToolTip="Close the window and deploy nothing." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
+                    <Button x:Name="btnDeployCancel" ToolTip="Close the dialog and deploy nothing." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
                 </StackPanel>
                 <TextBlock x:Name="txtDeployErr" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
                            Visibility="Collapsed"
@@ -2614,7 +2614,7 @@ function Show-AddSettingDialog {
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="btnAddOk"     Content="Add" ToolTip="Add the setting to the configuration item on the site."    Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
-                    <Button x:Name="btnAddCancel" ToolTip="Close the window and add nothing." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
+                    <Button x:Name="btnAddCancel" ToolTip="Close the dialog and add nothing." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
                 </StackPanel>
                 <TextBlock x:Name="txtAddErr" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
                            Visibility="Collapsed" Foreground="{DynamicResource MahApps.Brushes.Gray1}"/>
@@ -2884,7 +2884,7 @@ function Show-EditSettingDialog {
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="btnEditOk"     Content="Save" ToolTip="Save the changes of the setting to the configuration item on the site."   Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
-                    <Button x:Name="btnEditCancel" ToolTip="Close the window and save nothing." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
+                    <Button x:Name="btnEditCancel" ToolTip="Close the dialog and save nothing." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
                 </StackPanel>
                 <TextBlock x:Name="txtEditErr" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
                            Visibility="Collapsed" Foreground="{DynamicResource MahApps.Brushes.Gray1}"/>
@@ -3275,7 +3275,7 @@ function Show-WqlPreviewDialog {
                   BorderBrush="{DynamicResource MahApps.Brushes.Gray8}" BorderThickness="1"
                   HorizontalGridLinesBrush="{DynamicResource MahApps.Brushes.Gray8}"/>
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button x:Name="btnCancel" ToolTip="Close the window." Content="Cancel" Style="{StaticResource DialogButton}"/>
+            <Button x:Name="btnCancel" ToolTip="Stop the running query, or close the dialog when the query has ended." Content="Cancel" Style="{StaticResource DialogButton}"/>
         </StackPanel>
     </Grid>
 </Controls:MetroWindow>
@@ -3615,7 +3615,7 @@ function Show-NewCollectionDialog {
         </StackPanel>
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="btnOk"     Content="Create" ToolTip="Create the device collection on the site." Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
-            <Button x:Name="btnCancel" ToolTip="Close the window and create no collection." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0"        IsCancel="True"/>
+            <Button x:Name="btnCancel" ToolTip="Close the dialog and create no collection." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0"        IsCancel="True"/>
         </StackPanel>
     </Grid>
 </Controls:MetroWindow>
@@ -3729,7 +3729,7 @@ function Show-CopyCollectionDialog {
         </StackPanel>
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="btnOk"     Content="Copy" ToolTip="Create a copy of the source collection with the new name."   Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
-            <Button x:Name="btnCancel" ToolTip="Close the window and copy nothing." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
+            <Button x:Name="btnCancel" ToolTip="Close the dialog and copy nothing." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
         </StackPanel>
     </Grid>
 </Controls:MetroWindow>
@@ -4111,7 +4111,7 @@ function Show-ApplyTemplateDialog {
                  BorderBrush="{DynamicResource MahApps.Brushes.Gray8}"/>
         <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button x:Name="btnOk"     Content="Apply" ToolTip="Add the expanded query as a query rule to the target collection."  Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
-            <Button x:Name="btnCancel" ToolTip="Close the window and add no query rule." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
+            <Button x:Name="btnCancel" ToolTip="Close the dialog and add no query rule." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
         </StackPanel>
     </Grid>
 </Controls:MetroWindow>
@@ -4409,8 +4409,8 @@ function Show-OptionsDialog {
 
         <Border Grid.Row="1" Grid.ColumnSpan="3" Padding="16,12,16,12">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="btnOk"     ToolTip="Save the options and close the window." Content="OK"     Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
-                <Button x:Name="btnCancel" ToolTip="Close the window and discard the changes." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
+                <Button x:Name="btnOk"     ToolTip="Save the options and close the dialog." Content="OK"     Style="{StaticResource DialogAccentButton}" IsDefault="True"/>
+                <Button x:Name="btnCancel" ToolTip="Close the dialog and discard the changes." Content="Cancel" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
             </StackPanel>
         </Border>
     </Grid>

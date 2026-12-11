@@ -407,7 +407,7 @@
                             <DataGridTextColumn Header="Name" Width="2*" MinWidth="160"
                                                 Binding="{Binding Name}"/>
                             <DataGridTextColumn Header="ID" Width="100"
-                                                Binding="{Binding CollectionID}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The ID of the collection."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
+                                                Binding="{Binding CollectionID}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The ID that ConfigMgr gives to the collection."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
                             <DataGridTextColumn Header="Members" Width="80"
                                                 Binding="{Binding MemberCount}"/>
                             <DataGridTextColumn Header="Limiting Collection" Width="2*"
@@ -459,7 +459,7 @@
                                           CellStyle="{StaticResource GridCellStyle}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Resource Name" Width="2*" Binding="{Binding Name}"/>
-                                        <DataGridTextColumn Header="Resource ID"   Width="120" Binding="{Binding ResourceID}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The resource ID of the device in the site."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
+                                        <DataGridTextColumn Header="Resource ID"   Width="120" Binding="{Binding ResourceID}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The ID that ConfigMgr gives to the device resource."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
                                         <DataGridTextColumn Header="Domain"        Width="*"   Binding="{Binding Domain}"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
@@ -997,7 +997,7 @@
                     <TextBlock x:Name="lblLogOutput" DockPanel.Dock="Top" Text="Log Output"
                                FontSize="10" FontWeight="SemiBold"
                                Margin="8,6,0,4"/>
-                    <TextBox x:Name="txtLog" ToolTip="The messages that the tool wrote during this session."
+                    <TextBox x:Name="txtLog" ToolTip="The messages that the app writes while it works."
                              IsReadOnly="True"
                              TextWrapping="NoWrap"
                              VerticalScrollBarVisibility="Auto"
