@@ -453,7 +453,7 @@
                                          Text="Select a collection to see its properties."/>
                             </TabItem>
                             <TabItem><TabItem.Header><TextBlock Text="Direct Members" Style="{StaticResource TabHeaderText}" Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"/></TabItem.Header>
-                                <DataGrid x:Name="gridDirectMembers" ToolTip="The devices that are members of the selected collection, including members from query and include rules."
+                                <DataGrid x:Name="gridDirectMembers" ToolTip="The devices in the selected collection, including members from query and include rules."
                                           Style="{StaticResource ViewDataGrid}"
                                           ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
                                           CellStyle="{StaticResource GridCellStyle}">
@@ -697,7 +697,7 @@
                         <StackPanel Width="144" Margin="0,0,8,0"><TextBlock Text="OS Scope" FontSize="11" FontWeight="Bold" Margin="0,0,0,2" Foreground="{DynamicResource MahApps.Brushes.Gray1}"/><ComboBox x:Name="cboCatOsScope" ToolTip="Show only the catalog entries for the selected operating system." FontSize="12"/></StackPanel>
                         <StackPanel Width="168" Margin="0,0,8,0"><TextBlock Text="CVE ID" FontSize="11" FontWeight="Bold" Margin="0,0,0,2" Foreground="{DynamicResource MahApps.Brushes.Gray1}"/><TextBox x:Name="txtCatCve" ToolTip="Show only the catalog entries with a CVE ID that holds this text." FontSize="12" Padding="6,4,6,4" Controls:TextBoxHelper.Watermark="Example: CVE-2018-3639"/></StackPanel>
                         <StackPanel Width="144" Margin="0,0,8,0"><TextBlock Text="Tenable Plugin" FontSize="11" FontWeight="Bold" Margin="0,0,0,2" Foreground="{DynamicResource MahApps.Brushes.Gray1}"/><TextBox x:Name="txtCatTenable" ToolTip="Show only the catalog entries with a Tenable plugin ID that holds this text." FontSize="12" Padding="6,4,6,4" Controls:TextBoxHelper.Watermark="Example: 96982"/></StackPanel>
-                        <StackPanel Width="120" Margin="0,0,8,0" VerticalAlignment="Bottom"><Button x:Name="btnCatClearFilters" ToolTip="Reset the filter lists and clear the CVE ID and Tenable Plugin boxes. The name filter text stays." Content="Clear Filters" Style="{StaticResource SquareInlineButtonStyle}" MinWidth="0" HorizontalAlignment="Stretch" Margin="0,0,0,0"/></StackPanel>
+                        <StackPanel Width="120" Margin="0,0,8,0" VerticalAlignment="Bottom"><Button x:Name="btnCatClearFilters" ToolTip="Reset the filter lists and clear the CVE ID and Tenable Plugin boxes, but not the name filter." Content="Clear Filters" Style="{StaticResource SquareInlineButtonStyle}" MinWidth="0" HorizontalAlignment="Stretch" Margin="0,0,0,0"/></StackPanel>
                     </WrapPanel>
 
                     <Grid Grid.Row="1" Margin="0,8,0,0">
