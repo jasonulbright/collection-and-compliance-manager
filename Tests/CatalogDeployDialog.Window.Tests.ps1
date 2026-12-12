@@ -62,7 +62,7 @@ Describe 'The deploy dialog of a catalog entry' -Skip:(-not $script:WindowGuard.
     ) {
         $script:Seen[$Name].Text | Should -BeExactly $Value
         $script:Seen[$Name].ReadOnly | Should -BeTrue
-        $script:Seen[$Name].ToolTip | Should -BeExactly 'The value comes from Options. Change it there.'
+        $script:Seen[$Name].ToolTip | Should -BeExactly 'Change this value in Options.'
     }
 
     It 'lets the other parameters change' {
