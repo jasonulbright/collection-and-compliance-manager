@@ -453,7 +453,7 @@
                                          Text="Select a collection to see its properties."/>
                             </TabItem>
                             <TabItem><TabItem.Header><TextBlock Text="Direct Members" Style="{StaticResource TabHeaderText}" Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"/></TabItem.Header>
-                                <DataGrid x:Name="gridDirectMembers" ToolTip="The devices that are direct members of the selected collection."
+                                <DataGrid x:Name="gridDirectMembers" ToolTip="The devices that are members of the selected collection, including members from query and include rules."
                                           Style="{StaticResource ViewDataGrid}"
                                           ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
                                           CellStyle="{StaticResource GridCellStyle}">
@@ -482,7 +482,7 @@
                                           CellStyle="{StaticResource GridCellStyle}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Included Collection" Width="*"   Binding="{Binding IncludeCollectionName}"/>
-                                        <DataGridTextColumn Header="ID"                  Width="120" Binding="{Binding IncludeCollectionID}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The ID of the included collection."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
+                                        <DataGridTextColumn Header="ID"                  Width="120" Binding="{Binding IncludeCollectionID}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The ID of the included collection in ConfigMgr."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </TabItem>
@@ -493,7 +493,7 @@
                                           CellStyle="{StaticResource GridCellStyle}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Excluded Collection" Width="*"   Binding="{Binding ExcludeCollectionName}"/>
-                                        <DataGridTextColumn Header="ID"                  Width="120" Binding="{Binding ExcludeCollectionID}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The ID of the excluded collection."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
+                                        <DataGridTextColumn Header="ID"                  Width="120" Binding="{Binding ExcludeCollectionID}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The ID of the excluded collection in ConfigMgr."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </TabItem>
@@ -697,7 +697,7 @@
                         <StackPanel Width="144" Margin="0,0,8,0"><TextBlock Text="OS Scope" FontSize="11" FontWeight="Bold" Margin="0,0,0,2" Foreground="{DynamicResource MahApps.Brushes.Gray1}"/><ComboBox x:Name="cboCatOsScope" ToolTip="Show only the catalog entries for the selected operating system." FontSize="12"/></StackPanel>
                         <StackPanel Width="168" Margin="0,0,8,0"><TextBlock Text="CVE ID" FontSize="11" FontWeight="Bold" Margin="0,0,0,2" Foreground="{DynamicResource MahApps.Brushes.Gray1}"/><TextBox x:Name="txtCatCve" ToolTip="Show only the catalog entries with a CVE ID that holds this text." FontSize="12" Padding="6,4,6,4" Controls:TextBoxHelper.Watermark="Example: CVE-2018-3639"/></StackPanel>
                         <StackPanel Width="144" Margin="0,0,8,0"><TextBlock Text="Tenable Plugin" FontSize="11" FontWeight="Bold" Margin="0,0,0,2" Foreground="{DynamicResource MahApps.Brushes.Gray1}"/><TextBox x:Name="txtCatTenable" ToolTip="Show only the catalog entries with a Tenable plugin ID that holds this text." FontSize="12" Padding="6,4,6,4" Controls:TextBoxHelper.Watermark="Example: 96982"/></StackPanel>
-                        <StackPanel Width="120" Margin="0,0,8,0" VerticalAlignment="Bottom"><Button x:Name="btnCatClearFilters" ToolTip="Reset the catalog filters and clear the CVE ID and Tenable Plugin boxes." Content="Clear Filters" Style="{StaticResource SquareInlineButtonStyle}" MinWidth="0" HorizontalAlignment="Stretch" Margin="0,0,0,0"/></StackPanel>
+                        <StackPanel Width="120" Margin="0,0,8,0" VerticalAlignment="Bottom"><Button x:Name="btnCatClearFilters" ToolTip="Reset the filter lists and clear the CVE ID and Tenable Plugin boxes. The name filter text stays." Content="Clear Filters" Style="{StaticResource SquareInlineButtonStyle}" MinWidth="0" HorizontalAlignment="Stretch" Margin="0,0,0,0"/></StackPanel>
                     </WrapPanel>
 
                     <Grid Grid.Row="1" Margin="0,8,0,0">
@@ -713,7 +713,7 @@
                                   ColumnHeaderStyle="{StaticResource GridHeaderStyle}"
                                   CellStyle="{StaticResource GridCellStyle}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="" Width="28" Binding="{Binding StatusGlyph}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The status of the row, shown as a symbol."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
+                                <DataGridTextColumn Header="" Width="28" Binding="{Binding StatusGlyph}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The warning symbol marks an entry that has schema issues."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
                                 <DataGridTextColumn Header="Name" Width="2*" Binding="{Binding DisplayName}"/>
                                 <DataGridTextColumn Header="Subcategory" Width="130" Binding="{Binding Subcategory}"/>
                                 <DataGridTextColumn Header="Severity" Width="90" Binding="{Binding Severity}"/>
@@ -775,7 +775,7 @@
                                     <DataGridTextColumn Header="Version" Width="80" Binding="{Binding Version}"/>
                                     <DataGridTextColumn Header="In Baseline" Width="85" Binding="{Binding InBaseline}"/>
                                     <DataGridTextColumn Header="Last Modified" Width="150" Binding="{Binding Modified}"/>
-                                    <DataGridTextColumn Header="ID" Width="90" Binding="{Binding Id}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The ID of the configuration item."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
+                                    <DataGridTextColumn Header="ID" Width="90" Binding="{Binding Id}"><DataGridTextColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource GridHeaderStyle}"><Setter Property="ToolTip" Value="The ID of the configuration item in ConfigMgr."/></Style></DataGridTextColumn.HeaderStyle></DataGridTextColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </TabItem>

@@ -3876,7 +3876,7 @@ function Show-EditMembershipDialog {
         </Grid.RowDefinitions>
         <TextBlock x:Name="txtCollName" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
 
-        <DataGrid x:Name="gridMembers" ToolTip="The direct members of the collection." Grid.Row="1" AutoGenerateColumns="False"
+        <DataGrid x:Name="gridMembers" ToolTip="The members of the collection, including members from query and include rules." Grid.Row="1" AutoGenerateColumns="False"
                   CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True"
                   SelectionMode="Extended" SelectionUnit="FullRow"
                   Background="{DynamicResource MahApps.Brushes.ThemeBackground}"
@@ -3895,11 +3895,11 @@ function Show-EditMembershipDialog {
                      Controls:TextBoxHelper.Watermark="Device name"/>
             <Button x:Name="btnAddDevice" ToolTip="Add the device as a direct member of the collection."    Content="Add Direct Member"  Style="{StaticResource DialogButton}" Margin="8,0,0,0" MinWidth="160"/>
             <Button x:Name="btnRemoveSel" ToolTip="Remove the selected devices from the direct members."    Content="Remove Selected"    Style="{StaticResource DialogButton}" Margin="8,0,0,0" MinWidth="140"/>
-            <Button x:Name="btnReloadMembers" ToolTip="Reload the direct members from the site." Content="Reload"            Style="{StaticResource DialogButton}" Margin="8,0,0,0" MinWidth="100"/>
+            <Button x:Name="btnReloadMembers" ToolTip="Reload the members of the collection from the site." Content="Reload"            Style="{StaticResource DialogButton}" Margin="8,0,0,0" MinWidth="100"/>
         </StackPanel>
 
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="btnClose" ToolTip="Close the window." Content="Close" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
+            <Button x:Name="btnClose" ToolTip="Close the dialog." Content="Close" Style="{StaticResource DialogButton}" Margin="0" IsCancel="True"/>
         </StackPanel>
     </Grid>
 </Controls:MetroWindow>
