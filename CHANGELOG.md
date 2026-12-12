@@ -1,5 +1,15 @@
 # Changelog
 
+## [2026.12.12.0037] - 2026-12-12
+
+## 9 tooltips reworded in Collection and Compliance Manager
+
+### Changed
+
+- Reword 9 tooltips so every tool says the same thing in the same words.
+- Say "dialog" in dialog button tips, and name ConfigMgr in ID column tips.
+- Add tooltips to controls that had none.
+
 ## [2026.12.07.0036] - 2026-12-07
 
 ## 0 internal references left in the lexicon copy
