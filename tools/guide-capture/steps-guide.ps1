@@ -70,8 +70,8 @@ Section 'filters' {
 Section 'wql' {
   Invoke-El (Get-El $win 'btnViewWqlEditor'); Start-Sleep -Seconds 2; Shot $win 'wql-editor'
   $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::TreeItem)
-  $it = @((Get-El $win 'treeWqlCollections').FindAll('Descendants', $c)) | Where-Object { $_.Current.Name -like '*All Servers*' } | Select-Object -First 1
-  if (-not $it) { $c2 = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem); $it = @((Get-El $win 'treeWqlCollections').FindAll('Descendants', $c2)) | Where-Object { $_.Current.Name -like '*All Servers*' } | Select-Object -First 1 }
+  $it = @((Get-El $win 'treeWqlCollections').FindAll('Descendants', $c)) | Where-Object { $_.Current.Name -like 'All Workstations*' } | Select-Object -First 1
+  if (-not $it) { $c2 = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem); $it = @((Get-El $win 'treeWqlCollections').FindAll('Descendants', $c2)) | Where-Object { $_.Current.Name -like 'All Workstations*' } | Select-Object -First 1 }
   Log ('tree item: ' + $it.Current.Name); Select-El $it; Start-Sleep -Seconds 2; Shot $win 'wql-collection-picked'
   $l = (Get-El $win 'lstWqlRules').FindFirst('Descendants', (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)))
   if ($l) { Select-El $l; Start-Sleep -Seconds 1; Shot $win 'wql-rule-selected' }
@@ -174,7 +174,7 @@ Section 'light states' {
     Invoke-El (Get-El $win 'btnViewWqlEditor'); Start-Sleep -Seconds 2
     $tree = Get-El $win 'treeWqlCollections' -Quiet
     $it = $null
-    if ($tree) { $it = @($tree.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::TreeItem)))) | Where-Object { $_.Current.Name -like '*All Servers*' } | Select-Object -First 1 }
+    if ($tree) { $it = @($tree.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::TreeItem)))) | Where-Object { $_.Current.Name -like 'All Workstations*' } | Select-Object -First 1 }
     if ($it) { Select-El $it; Start-Sleep -Seconds 2; Sample-El $it 'collection tree selected item' } else { Log 'WARN extra wql: no tree item' }
     $lst = Get-El $win 'lstWqlRules' -Quiet
     $l = $null
