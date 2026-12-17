@@ -84,15 +84,15 @@ Describe 'Test-BgBusy' {
 Describe 'Test-CollectionFilterMatch' {
     It 'filter "<Filter>" on <Case> gives <Expected>' -ForEach @(
         @{ Filter = 'All';                  Case = 'a row';              Row = @{ IsBuiltIn = $false; MemberCount = 0; DirectCount = 0; QueryCount = 0 }; Expected = $true }
-        @{ Filter = 'Built-in only';        Case = 'a built-in row';     Row = @{ IsBuiltIn = $true;  MemberCount = 5; DirectCount = 0; QueryCount = 0 }; Expected = $true }
-        @{ Filter = 'Built-in only';        Case = 'a custom row';       Row = @{ IsBuiltIn = $false; MemberCount = 5; DirectCount = 0; QueryCount = 0 }; Expected = $false }
-        @{ Filter = 'Custom only';          Case = 'a custom row';       Row = @{ IsBuiltIn = $false; MemberCount = 5; DirectCount = 0; QueryCount = 0 }; Expected = $true }
-        @{ Filter = 'Empty (zero members)'; Case = 'zero members';       Row = @{ IsBuiltIn = $false; MemberCount = 0; DirectCount = 0; QueryCount = 0 }; Expected = $true }
-        @{ Filter = 'Empty (zero members)'; Case = 'one member';         Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 0; QueryCount = 0 }; Expected = $false }
-        @{ Filter = 'Has direct members';   Case = 'a direct rule';      Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 2; QueryCount = 0 }; Expected = $true }
-        @{ Filter = 'Has direct members';   Case = 'no direct rule';     Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 0; QueryCount = 3 }; Expected = $false }
-        @{ Filter = 'Has query rules';      Case = 'a query rule';       Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 0; QueryCount = 3 }; Expected = $true }
-        @{ Filter = 'Has query rules';      Case = 'no query rule';      Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 2; QueryCount = 0 }; Expected = $false }
+        @{ Filter = 'Built-In Only';        Case = 'a built-in row';     Row = @{ IsBuiltIn = $true;  MemberCount = 5; DirectCount = 0; QueryCount = 0 }; Expected = $true }
+        @{ Filter = 'Built-In Only';        Case = 'a custom row';       Row = @{ IsBuiltIn = $false; MemberCount = 5; DirectCount = 0; QueryCount = 0 }; Expected = $false }
+        @{ Filter = 'Custom Only';          Case = 'a custom row';       Row = @{ IsBuiltIn = $false; MemberCount = 5; DirectCount = 0; QueryCount = 0 }; Expected = $true }
+        @{ Filter = 'Empty (Zero Members)'; Case = 'zero members';       Row = @{ IsBuiltIn = $false; MemberCount = 0; DirectCount = 0; QueryCount = 0 }; Expected = $true }
+        @{ Filter = 'Empty (Zero Members)'; Case = 'one member';         Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 0; QueryCount = 0 }; Expected = $false }
+        @{ Filter = 'Has Direct Members';   Case = 'a direct rule';      Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 2; QueryCount = 0 }; Expected = $true }
+        @{ Filter = 'Has Direct Members';   Case = 'no direct rule';     Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 0; QueryCount = 3 }; Expected = $false }
+        @{ Filter = 'Has Query Rules';      Case = 'a query rule';       Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 0; QueryCount = 3 }; Expected = $true }
+        @{ Filter = 'Has Query Rules';      Case = 'no query rule';      Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 2; QueryCount = 0 }; Expected = $false }
         @{ Filter = 'Something else';       Case = 'any row';            Row = @{ IsBuiltIn = $false; MemberCount = 1; DirectCount = 0; QueryCount = 0 }; Expected = $true }
     ) {
         Test-CollectionFilterMatch -Row ([PSCustomObject]$Row) -Filter $Filter | Should -Be $Expected
@@ -104,11 +104,11 @@ Describe 'Get-CollectionFilterValue' {
         Add-Type -AssemblyName PresentationFramework
         $cboCollectionFilter = [PSCustomObject]@{ SelectedItem = $null }
         Get-CollectionFilterValue | Should -Be 'All'
-        $item = New-Object System.Windows.Controls.ComboBoxItem; $item.Content = 'Custom only'
+        $item = New-Object System.Windows.Controls.ComboBoxItem; $item.Content = 'Custom Only'
         $cboCollectionFilter = [PSCustomObject]@{ SelectedItem = $item }
-        Get-CollectionFilterValue | Should -Be 'Custom only'
-        $cboCollectionFilter = [PSCustomObject]@{ SelectedItem = 'Has query rules' }
-        Get-CollectionFilterValue | Should -Be 'Has query rules'
+        Get-CollectionFilterValue | Should -Be 'Custom Only'
+        $cboCollectionFilter = [PSCustomObject]@{ SelectedItem = 'Has Query Rules' }
+        Get-CollectionFilterValue | Should -Be 'Has Query Rules'
     }
 }
 
@@ -144,8 +144,8 @@ Describe 'Update-Filter' {
         @{ Text = 'SERVERS'; Filter = 'All';           Expected = 'MCM00001' }
         @{ Text = 'prod';    Filter = 'All';           Expected = 'MCM00001' }
         @{ Text = 'zzz';     Filter = 'All';           Expected = '' }
-        @{ Text = '';        Filter = 'Built-in only'; Expected = 'SMS00001' }
-        @{ Text = '';        Filter = 'Custom only';   Expected = 'MCM00001' }
+        @{ Text = '';        Filter = 'Built-In Only'; Expected = 'SMS00001' }
+        @{ Text = '';        Filter = 'Custom Only';   Expected = 'MCM00001' }
     ) {
         $txtFilter.Text = $Text; $cboCollectionFilter.SelectedItem = $Filter
         Update-Filter
@@ -228,9 +228,12 @@ Describe 'Format-CatalogDetail' {
         $t | Should -Match 'Disable SMBv1'
         $t | Should -Match 'Id:\s+smb-v1'
         $t | Should -Match 'Version:\s+1\.2\.3'
-        $t | Should -Match 'OS scope \(Client\): Win11'
+        $t | Should -CMatch 'OS Scope \(Client\): Win11'
         $t | Should -Match 'CVEs: CVE-1, CVE-2'
-        $t | Should -Match 'Tenable plugins: 1, 2'
+        $t | Should -CMatch 'Tenable Plugins: 1, 2'
+        $t | Should -CMatch 'Registry Surface:'
+        $t | Should -CMatch 'Depends On:'
+        $t | Should -CMatch 'KB References: KB1'
         $t | Should -Match 'HKLM\\SYSTEM\\X'
         $t | Should -Match 'Values: A, B'
         $t | Should -Match 'SiteCode \[String, required default=MCM\]'
@@ -250,7 +253,7 @@ Describe 'Format-CatalogDetail' {
         $e = [PSCustomObject]@{ DisplayName = 'broken'; Id = 'broken'; Subcategory = 'Hardening'; Mechanism = $null; Status = $null; Severity = $null; RebootDisplay = 'No'; IsValid = $false; ValidationErrors = @('metadata.psd1 failed to parse: x'); Metadata = $null }
         $t = Format-CatalogDetail -Entry $e
         $t | Should -Match 'SCHEMA ISSUES'
-        $t | Should -Not -Match 'Registry surface'
+        $t | Should -Not -Match 'Registry Surface'
     }
 }
 
@@ -328,6 +331,16 @@ Describe 'Preferences file' {
         (Get-Content -LiteralPath $global:PrefsPath -Raw | ConvertFrom-Json).CatalogPath | Should -Be ''
     }
 
+    It 'reads a preferences file that an older version saved (the keys did not change)' {
+        Set-Content -LiteralPath $global:PrefsPath -Value '{ "DarkMode": false, "SiteCode": "MCM", "SMSProvider": "cm01.contoso.com", "LoadTimeoutSeconds": 90, "CatalogPath": "D:\\old catalog" }'
+        $p = Get-CmPreferences
+        $p.DarkMode | Should -BeFalse
+        $p.SiteCode | Should -Be 'MCM'
+        $p.SMSProvider | Should -Be 'cm01.contoso.com'
+        $p.LoadTimeoutSeconds | Should -Be 90
+        $p.CatalogPath | Should -Be 'D:\old catalog'
+    }
+
     It 'keeps an explicit catalog path' {
         Set-Content -LiteralPath $global:PrefsPath -Value '{ "CatalogPath": "D:\\my catalog", "Evil": "x" }'
         $p = Get-CmPreferences
@@ -380,3 +393,32 @@ Describe 'Script contract' {
         $missing | Where-Object { $_ -notin $allowedMissing } | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Saved ids and stored values do not change with the Title Case of the labels (D-103)' {
+    BeforeAll {
+        $script:ShellText = Get-Content -LiteralPath $script:ShellPath -Raw
+    }
+
+    It 'keeps the view id <_> that the window state of an older version holds' -ForEach 'Collections', 'WQL Editor', 'Templates', 'Catalog', 'Live CI/CB', 'Editor', 'Auditing' {
+        # The saved ActiveView is an id, not a label: the id is in the view list, in the check of the saved value and in the ValidateSet.
+        $script:ShellText | Should -Match ("'" + [regex]::Escape($_) + "'\s*=\s*@\{ Title")
+        $script:ShellText | Should -Match ('\$s\.ActiveView -in @\([^)]*' + "'" + [regex]::Escape($_) + "'")
+        $script:ShellText | Should -Match ('ValidateSet\([^)]*' + "'" + [regex]::Escape($_) + "'")
+    }
+
+    It 'names a view in its title with the id of the view' {
+        foreach ($m in [regex]::Matches($script:ShellText, "(?m)^\s+'([^']+)'\s*=\s*@\{ Title = '([^']+)'")) { $m.Groups[2].Value | Should -Be $m.Groups[1].Value }
+    }
+
+    It 'keeps the filter entry All, which is the default and the value of a reset' {
+        Test-CollectionFilterMatch -Row @{ IsBuiltIn = $true } -Filter 'All' | Should -BeTrue
+        Test-CollectionFilterMatch -Row @{ IsBuiltIn = $true } -Filter 'No Such Entry' | Should -BeTrue
+    }
+
+    It 'keeps the CSV columns and the export names (the property names of the rows, not the labels)' {
+        $script:ActiveView = 'Collections'
+        $gridCollections = [PSCustomObject]@{ ItemsSource = 'rows' }
+        (Get-ActiveExportInfo).Columns | Should -Be @('Name', 'CollectionID', 'MemberCount', 'LimitingCollection', 'RefreshType', 'Comment')
+    }
+}
+

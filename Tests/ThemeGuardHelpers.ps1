@@ -269,3 +269,63 @@ function Get-XamlTitle {
         if ($value -and $value -notmatch '^\{') { $value }
     }
 }
+
+# D-103: true when a label, a header text, a list entry or a dialog title is in Title Case. The text may hold a placeholder
+# such as {0}, a star that marks a required field, and a hint in parentheses. The hint is the sentence after the label: it
+# keeps sentence case, but it does not start with a lower case letter. A dash pair (--) splits the text into parts.
+function Test-LabelTitleCase {
+    param([string]$Text)
+    $t = (($Text -replace '"\{\d+\}"', 'X') -replace '\{\d+\}', 'X') -replace '\s/\s', ' '
+    foreach ($part in @($t -split '\s--\s')) {
+        $head = $part
+        foreach ($hint in @([regex]::Matches($part, '\(([^)]*)\)'))) {
+            if ($hint.Groups[1].Value.Trim() -cmatch '^[a-z]') { return $false }
+            $head = $head.Replace($hint.Value, ' ')
+        }
+        $head = (($head -replace '\*', ' ') -replace '\s+', ' ').Trim().TrimEnd(':').Trim()
+        if (-not (Test-TitleCase $head)) { return $false }
+    }
+    return $true
+}
+
+# D-103: the texts of a XAML document that Get-XamlTitle does not read: the labels of the fields (style FieldLabel), the text of
+# a tab header, and the entries of a list (ComboBoxItem). The entries that are an enum value of the site (Registry, IsEquals,
+# DateTime) have no space and start with a capital, so the check passes them without a change.
+function Get-XamlLabelText {
+    param([string]$Text)
+    [xml]$xml = $Text
+    foreach ($el in @($xml.SelectNodes('//*'))) {
+        $value = ''
+        if ($el.LocalName -eq 'ComboBoxItem') { $value = $el.GetAttribute('Content') }
+        elseif ($el.LocalName -eq 'TextBlock') {
+            $style = $el.GetAttribute('Style')
+            if ($style -match 'FieldLabel|TabHeaderText') { $value = $el.GetAttribute('Text') }
+        }
+        if ($value -and $value -notmatch '^\{') { $value }
+    }
+}
+
+# D-103: the texts that a script sets from code and that are a label, a header, a button, a dialog title, a list entry of a
+# switch or the name of a file type in a save dialog. A line that writes a log line, a status text or an error is not read.
+function Get-ScriptLabelText {
+    param([string]$Path)
+    $skip = 'Add-LogLine|Write-Log|Set-StatusText|Write-Verbose|throw |ErrorMsg|txtDeployErr|txtAddErr|txtEditErr|txtWqlValidation|\$lines \+='
+    $patterns = @(
+        '\$(?:txtProgressTitle|btnRefresh|btnCancel|txtThemeLabel|txtLiveDeplHeader)\.(?:Text|Content)\s*=\s*\(?''([^'']+)''',
+        '\$(?:txtSelectedColl|txtCollName)\.Text\s*=\s*\(''([^'']+)''',
+        '\(&\s*\$get\s+''txtEditHeader''\)\.Text\s*=\s*\(''([^'']+)''',
+        '\s-Title\s+''([^'']+)''',
+        '\.Filter\s*=\s*''([^|'']+)\|',
+        'Title\s*=\s*''([^'']+)''\s*;\s*Subtitle',
+        '\$lines\.Add\(\(?''([A-Za-z][^''{}:]*(?:\([^)'']*\))?:)\s*(?:\{\d\}[^'']*)?''',
+        '^\s+\(?''([A-Z][^''{}:]*:)\s?(?:\{0\})?''',
+        '^\s+''([^'']+)''\s+\{\s*return\s'
+    )
+    foreach ($line in @(Get-Content -LiteralPath $Path)) {
+        if ($line -match $skip) { continue }
+        foreach ($p in $patterns) {
+            $m = [regex]::Match($line, $p)
+            if ($m.Success) { $m.Groups[1].Value }
+        }
+    }
+}

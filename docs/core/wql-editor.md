@@ -20,7 +20,7 @@ Use it to write a new rule, to test a query before you apply it, and to change o
 ### Pick a rule
 
 1. Select **WQL Editor** in the sidebar.
-2. Type text in the tree filter to find a collection. Select a collection. The text above the rules shows `Editing rules in: <name> (<ID>, <n> members)`.
+2. Type text in the tree filter to find a collection. Select a collection. The text above the rules shows `Editing Rules in: <name> (<ID>, <n> members)`.
 3. Select a rule in the list. The rule name and the WQL show in the editor.
 
 ![The WQL Editor before you pick a collection](../images/wql-editor.png)

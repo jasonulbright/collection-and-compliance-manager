@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Write the filter list entries, the labels of the detail panes, the headers, the progress titles and the save dialog file types in Title Case. Saved settings, the saved view and the names that the app creates do not change.
+
 ## [2026.12.14.0039] - 2026-12-14
 
 ## The guide images show the current application
