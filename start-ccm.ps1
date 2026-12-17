@@ -591,11 +591,11 @@ function Test-CollectionFilterMatch {
     param($Row, [string]$Filter)
     switch ($Filter) {
         'All'                  { return $true }
-        'Built-in only'        { return [bool]$Row.IsBuiltIn }
-        'Custom only'          { return -not [bool]$Row.IsBuiltIn }
-        'Empty (zero members)' { return ([int]$Row.MemberCount -eq 0) }
-        'Has direct members'   { return ([int]$Row.DirectCount -gt 0) }
-        'Has query rules'      { return ([int]$Row.QueryCount -gt 0) }
+        'Built-In Only'        { return [bool]$Row.IsBuiltIn }
+        'Custom Only'          { return -not [bool]$Row.IsBuiltIn }
+        'Empty (Zero Members)' { return ([int]$Row.MemberCount -eq 0) }
+        'Has Direct Members'   { return ([int]$Row.DirectCount -gt 0) }
+        'Has Query Rules'      { return ([int]$Row.QueryCount -gt 0) }
         default                { return $true }
     }
 }
@@ -717,7 +717,7 @@ $gridCollections.Add_SelectionChanged({
         ('Member Count: {0}' -f $row.MemberCount),
         ('Limiting Collection: {0}' -f $row.LimitingCollection),
         ('Refresh Type: {0}' -f $row.RefreshType),
-        ('Built-in: {0}' -f $row.IsBuiltIn),
+        ('Built-In: {0}' -f $row.IsBuiltIn),
         '',
         'Comment:',
         $row.Comment
@@ -764,7 +764,7 @@ function Apply-WqlCollectionSelection {
         $lstWqlRules.Tag = @()
         return
     }
-    $txtSelectedColl.Text = ('Editing rules in: {0}  ({1}, {2} members)' -f $Collection.Name, $Collection.CollectionID, $Collection.MemberCount)
+    $txtSelectedColl.Text = ('Editing Rules in: {0}  ({1}, {2} members)' -f $Collection.Name, $Collection.CollectionID, $Collection.MemberCount)
     $idx = $script:CollectionRulesIndex[$Collection.CollectionID]
     if ($idx) {
         $names = @($idx.Query | ForEach-Object { $_.RuleName })
@@ -1030,7 +1030,7 @@ function Invoke-Refresh {
     Stop-RulesLoad
 
     $btnRefresh.IsEnabled = $false
-    $txtProgressTitle.Text = 'Loading collections'
+    $txtProgressTitle.Text = 'Loading Collections'
     $txtProgressStep.Text  = 'Connecting...'
     $btnCancelWork.Visibility = [System.Windows.Visibility]::Visible
     $progressOverlay.Visibility = [System.Windows.Visibility]::Visible
@@ -1402,17 +1402,17 @@ function Format-CatalogDetail {
         $lines.Add('')
 
         if ($Entry.OsScope) {
-            $lines.Add(('OS scope (Client): {0}' -f ((@($Entry.OsScope.Client)) -join ', ')))
-            $lines.Add(('OS scope (Server): {0}' -f ((@($Entry.OsScope.Server)) -join ', ')))
+            $lines.Add(('OS Scope (Client): {0}' -f ((@($Entry.OsScope.Client)) -join ', ')))
+            $lines.Add(('OS Scope (Server): {0}' -f ((@($Entry.OsScope.Server)) -join ', ')))
             $lines.Add('')
         }
 
         if (@($Entry.Cves).Count)           { $lines.Add(('CVEs: {0}' -f (@($Entry.Cves) -join ', '))) }
-        if (@($Entry.TenablePlugins).Count) { $lines.Add(('Tenable plugins: {0}' -f (@($Entry.TenablePlugins) -join ', '))) }
-        if (@($Entry.KbReferences).Count)   { $lines.Add(('KB references: {0}' -f (@($Entry.KbReferences) -join ', '))) }
+        if (@($Entry.TenablePlugins).Count) { $lines.Add(('Tenable Plugins: {0}' -f (@($Entry.TenablePlugins) -join ', '))) }
+        if (@($Entry.KbReferences).Count)   { $lines.Add(('KB References: {0}' -f (@($Entry.KbReferences) -join ', '))) }
         if (@($Entry.Cves).Count -or @($Entry.TenablePlugins).Count -or @($Entry.KbReferences).Count) { $lines.Add('') }
 
-        $lines.Add('Registry surface:')
+        $lines.Add('Registry Surface:')
         foreach ($r in @($Entry.RegistrySurface)) {
             $lines.Add(('  {0}\{1}' -f $r.Hive, $r.KeyPath))
             $lines.Add(('    Values: {0}' -f ((@($r.Values)) -join ', ')))
@@ -1432,7 +1432,7 @@ function Format-CatalogDetail {
 
         $dep = @($Entry.DependsOn)
         if ($dep.Count) {
-            $lines.Add('Depends on:')
+            $lines.Add('Depends On:')
             foreach ($d in $dep) {
                 $cb = if ($d.CreatedBy) { (' (creator: {0})' -f $d.CreatedBy) } else { '' }
                 $lines.Add(('  - {0}: {1}{2}' -f $d.Type, $d.Name, $cb))
@@ -2062,7 +2062,7 @@ function Invoke-LoadLive {
                 })
 
             $gridLiveDeployments.ItemsSource = $null
-            $txtLiveDeplHeader.Text = 'Deployments -- select a baseline'
+            $txtLiveDeplHeader.Text = 'Deployments -- Select a Baseline'
             Update-Filter
             Update-StatusBarSummary
             Sync-FooterSite
@@ -2115,7 +2115,7 @@ function Invoke-LoadBaselineDeployments {
         if ([string]$gridLiveDeployments.Tag -ne [string]$i.name) { return }
         if ($i.state.ErrorMsg) {
             Add-LogLine ('Deployments load failed for "{0}". {1}' -f $i.name, $i.state.ErrorMsg)
-            $txtLiveDeplHeader.Text = ('Deployments of "{0}" -- load failed' -f $i.name)
+            $txtLiveDeplHeader.Text = ('Deployments of "{0}" -- Load Failed' -f $i.name)
             return
         }
         $rows = @(@($i.state.Result) | ForEach-Object {
@@ -2143,7 +2143,7 @@ $gridLiveCBs.Add_SelectionChanged({
     $row = $gridLiveCBs.SelectedItem
     if (-not $row) {
         $gridLiveDeployments.ItemsSource = $null
-        $txtLiveDeplHeader.Text = 'Deployments -- select a baseline'
+        $txtLiveDeplHeader.Text = 'Deployments -- Select a Baseline'
         return
     }
     Invoke-LoadBaselineDeployments -BaselineName ([string]$row.Name)
@@ -2291,7 +2291,7 @@ function Invoke-LoadEditorCIs {
     Dispose-BgWork
     $script:BgState = [hashtable]::Synchronized(@{ Step = 'Connecting...'; Done = $false; Result = $null; ErrorMsg = $null })
     $btnRefresh.IsEnabled = $false
-    $txtProgressTitle.Text = 'Loading configuration items'
+    $txtProgressTitle.Text = 'Loading Configuration Items'
     $txtProgressStep.Text = 'Connecting...'
     $btnCancelWork.Visibility = [System.Windows.Visibility]::Collapsed
     $progressOverlay.Visibility = [System.Windows.Visibility]::Visible
@@ -2549,7 +2549,7 @@ function Show-AddSettingDialog {
                         <ComboBoxItem Content="CurrentConfig"/>
                         <ComboBoxItem Content="Users"/>
                     </ComboBox>
-                    <TextBlock Text="Key Name * (example: SOFTWARE\Vendor\Product)" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="Key Name * (Example: SOFTWARE\Vendor\Product)" Style="{StaticResource FieldLabel}"/>
                     <TextBox x:Name="txtSetKeyName" ToolTip="Enter the registry key path without the hive." Style="{StaticResource FieldBox}"/>
                     <TextBlock Text="Value Name" Style="{StaticResource FieldLabel}"/>
                     <TextBox x:Name="txtSetValueName" ToolTip="Enter the name of the registry value to read." Style="{StaticResource FieldBox}"/>
@@ -2574,7 +2574,7 @@ function Show-AddSettingDialog {
                         <ComboBoxItem Content="JScript"/>
                         <ComboBoxItem Content="ShellScript"/>
                     </ComboBox>
-                    <TextBlock Text="Remediation Script (optional)" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="Remediation Script (Optional)" Style="{StaticResource FieldLabel}"/>
                     <TextBox x:Name="txtSetRemScript" ToolTip="Enter the optional script that corrects a noncompliant device." Style="{StaticResource ScriptBox}"/>
                 </StackPanel>
 
@@ -2842,24 +2842,24 @@ function Show-EditSettingDialog {
 
                 <StackPanel x:Name="panelEditReg">
                     <TextBlock Text="Hive" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="cboEditHive" ToolTip="Select the registry hive, or keep (unchanged) to leave it as it is." FontSize="12">
-                        <ComboBoxItem Content="(unchanged)" IsSelected="True"/>
+                    <ComboBox x:Name="cboEditHive" ToolTip="Select the registry hive, or keep (Unchanged) to leave it as it is." FontSize="12">
+                        <ComboBoxItem Content="(Unchanged)" IsSelected="True"/>
                         <ComboBoxItem Content="LocalMachine"/>
                         <ComboBoxItem Content="CurrentUser"/>
                         <ComboBoxItem Content="ClassesRoot"/>
                         <ComboBoxItem Content="CurrentConfig"/>
                         <ComboBoxItem Content="Users"/>
                     </ComboBox>
-                    <TextBlock Text="Key Name (blank keeps it)" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="Key Name (Blank keeps it)" Style="{StaticResource FieldLabel}"/>
                     <TextBox x:Name="txtEditKeyName" ToolTip="Enter the new registry key path, or leave it blank to keep the current one." Style="{StaticResource FieldBox}"/>
-                    <TextBlock Text="Value Name (blank keeps it)" Style="{StaticResource FieldLabel}"/>
+                    <TextBlock Text="Value Name (Blank keeps it)" Style="{StaticResource FieldLabel}"/>
                     <TextBox x:Name="txtEditValueName" ToolTip="Enter the new registry value name, or leave it blank to keep the current one." Style="{StaticResource FieldBox}"/>
                 </StackPanel>
 
                 <StackPanel x:Name="panelEditScript" Visibility="Collapsed">
                     <TextBlock Text="Discovery Script Language" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="cboEditDiscLang" ToolTip="Select the language of the discovery script, or (unchanged) to keep it." FontSize="12">
-                        <ComboBoxItem Content="(unchanged)" IsSelected="True"/>
+                    <ComboBox x:Name="cboEditDiscLang" ToolTip="Select the language of the discovery script, or (Unchanged) to keep it." FontSize="12">
+                        <ComboBoxItem Content="(Unchanged)" IsSelected="True"/>
                         <ComboBoxItem Content="PowerShell"/>
                         <ComboBoxItem Content="VBScript"/>
                         <ComboBoxItem Content="JScript"/>
@@ -2868,8 +2868,8 @@ function Show-EditSettingDialog {
                     <TextBlock Text="Discovery Script" Style="{StaticResource FieldLabel}"/>
                     <TextBox x:Name="txtEditDiscScript" ToolTip="Enter the discovery script of the setting." Style="{StaticResource ScriptBox}"/>
                     <TextBlock Text="Remediation Script Language" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="cboEditRemLang" ToolTip="Select the language of the remediation script, or (unchanged) to keep it." FontSize="12">
-                        <ComboBoxItem Content="(unchanged)" IsSelected="True"/>
+                    <ComboBox x:Name="cboEditRemLang" ToolTip="Select the language of the remediation script, or (Unchanged) to keep it." FontSize="12">
+                        <ComboBoxItem Content="(Unchanged)" IsSelected="True"/>
                         <ComboBoxItem Content="PowerShell"/>
                         <ComboBoxItem Content="VBScript"/>
                         <ComboBoxItem Content="JScript"/>
@@ -2905,7 +2905,7 @@ function Show-EditSettingDialog {
     $cboEditType    = & $get 'cboEditType'
     $panelEditReg   = & $get 'panelEditReg'
     $panelEditScript = & $get 'panelEditScript'
-    (& $get 'txtEditHeader').Text = ('Editing setting: {0}' -f $SettingName)
+    (& $get 'txtEditHeader').Text = ('Editing Setting: {0}' -f $SettingName)
 
     # --- Capture current values for pre-fill + change detection. $Setting is the raw
     #     ConfigurationItemSetting; script text/lang live on DiscoveryScript/RemediationScript. ---
@@ -2945,22 +2945,22 @@ function Show-EditSettingDialog {
         if ($type -eq 'Registry') {
             # Registry key fields are not pre-filled yet -> delta-edit (blank = keep).
             $hive = & $sel 'cboEditHive'
-            if ($hive -ne '(unchanged)') { $changes.Hive = $hive }
+            if ($hive -ne '(Unchanged)') { $changes.Hive = $hive }
             $kn = & $val 'txtEditKeyName';   if ($kn) { $changes.KeyName = $kn }
             $vn = & $val 'txtEditValueName'; if ($vn) { $changes.ValueName = $vn }
         } else {
             # Pre-filled -> only include a script if its text or language actually changed.
             $dl = & $sel 'cboEditDiscLang'
             $ds = [string](& $get 'txtEditDiscScript').Text
-            if (((& $norm $ds) -ne (& $norm $origDisc)) -or ($dl -ne '(unchanged)' -and $dl -ne $origDiscLang)) {
+            if (((& $norm $ds) -ne (& $norm $origDisc)) -or ($dl -ne '(Unchanged)' -and $dl -ne $origDiscLang)) {
                 $changes.DiscoveryScriptText = $ds
-                if ($dl -ne '(unchanged)') { $changes.DiscoveryScriptLanguage = $dl }
+                if ($dl -ne '(Unchanged)') { $changes.DiscoveryScriptLanguage = $dl }
             }
             $rl = & $sel 'cboEditRemLang'
             $rs = [string](& $get 'txtEditRemScript').Text
-            if (((& $norm $rs) -ne (& $norm $origRem)) -or ($rl -ne '(unchanged)' -and $rl -ne $origRemLang)) {
+            if (((& $norm $rs) -ne (& $norm $origRem)) -or ($rl -ne '(Unchanged)' -and $rl -ne $origRemLang)) {
                 $changes.RemediationScriptText = $rs
-                if ($rl -ne '(unchanged)') { $changes.RemediationScriptLanguage = $rl }
+                if ($rl -ne '(Unchanged)') { $changes.RemediationScriptLanguage = $rl }
             }
         }
 
@@ -3135,7 +3135,7 @@ $btnAuditExport.Add_Click({
     if (-not @($rows).Count) { Add-LogLine 'Auditing: nothing to export on this tab.'; return }
     $kind = if ($isDrift) { 'drift' } else { 'compliance' }
     $sfd = New-Object Microsoft.Win32.SaveFileDialog
-    $sfd.Filter = 'CSV files (*.csv)|*.csv'
+    $sfd.Filter = 'CSV Files (*.csv)|*.csv'
     $sfd.FileName = ('CCM-{0}-{1}.csv' -f $kind, (Get-Date -Format 'yyyyMMdd-HHmmss'))
     $reportsDir = Resolve-CcmReportsFolder -ToolRoot $PSScriptRoot -Site $script:Site -Create
     $sfd.InitialDirectory = $reportsDir
@@ -3920,7 +3920,7 @@ function Show-EditMembershipDialog {
     $btnReloadMembers = $dlg.FindName('btnReloadMembers')
     $btnClose        = $dlg.FindName('btnClose')
 
-    $txtCollName.Text = ('Direct members: {0} ({1})' -f $Collection.Name, $Collection.CollectionID)
+    $txtCollName.Text = ('Direct Members: {0} ({1})' -f $Collection.Name, $Collection.CollectionID)
 
     # The member list loads in the background (own runspace, ResourceID ranges, retry, cancel on close). The window never
     # waits for a Configuration Manager call. The state lives in a hashtable so that the handlers can change it.
@@ -4268,7 +4268,7 @@ $btnExportCsv.Add_Click({
         return
     }
     $sfd = New-Object Microsoft.Win32.SaveFileDialog
-    $sfd.Filter = 'CSV files (*.csv)|*.csv'
+    $sfd.Filter = 'CSV Files (*.csv)|*.csv'
     $sfd.FileName = ('CCM-{0}-{1}.csv' -f $info.Name, (Get-Date -Format 'yyyyMMdd-HHmmss'))
     $reportsDir = Resolve-CcmReportsFolder -ToolRoot $PSScriptRoot -Site $script:Site -Create
     $sfd.InitialDirectory = $reportsDir
@@ -4285,7 +4285,7 @@ $btnExportHtml.Add_Click({
         return
     }
     $sfd = New-Object Microsoft.Win32.SaveFileDialog
-    $sfd.Filter = 'HTML files (*.html)|*.html'
+    $sfd.Filter = 'HTML Files (*.html)|*.html'
     $sfd.FileName = ('CCM-{0}-{1}.html' -f $info.Name, (Get-Date -Format 'yyyyMMdd-HHmmss'))
     $reportsDir = Resolve-CcmReportsFolder -ToolRoot $PSScriptRoot -Site $script:Site -Create
     $sfd.InitialDirectory = $reportsDir

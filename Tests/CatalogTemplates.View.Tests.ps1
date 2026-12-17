@@ -139,7 +139,7 @@ Describe 'The shipped catalog fills the catalog grid' {
         & $script:CatalogSelectionHandler
         $txtCatSelected.Text | Should -Match ([regex]::Escape([string]$row.Id))
         $txtCatDetail.Text | Should -Match ([regex]::Escape([string]$row.DisplayName))
-        $txtCatDetail.Text | Should -Match 'Registry surface:'
+        $txtCatDetail.Text | Should -CMatch 'Registry Surface:'
         $btnCatDeploy.IsEnabled | Should -BeTrue
     }
 

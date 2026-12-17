@@ -370,11 +370,11 @@
                               FontSize="12"
                               ToolTip="Filter the collections by membership.">
                         <ComboBoxItem Content="All" IsSelected="True"/>
-                        <ComboBoxItem Content="Built-in only"/>
-                        <ComboBoxItem Content="Custom only"/>
-                        <ComboBoxItem Content="Empty (zero members)"/>
-                        <ComboBoxItem Content="Has direct members"/>
-                        <ComboBoxItem Content="Has query rules"/>
+                        <ComboBoxItem Content="Built-In Only"/>
+                        <ComboBoxItem Content="Custom Only"/>
+                        <ComboBoxItem Content="Empty (Zero Members)"/>
+                        <ComboBoxItem Content="Has Direct Members"/>
+                        <ComboBoxItem Content="Has Query Rules"/>
                     </ComboBox>
 
                     <Button x:Name="btnExportCsv"  Grid.Column="3" Content="Export CSV"  Style="{StaticResource SquareInlineButtonStyle}"

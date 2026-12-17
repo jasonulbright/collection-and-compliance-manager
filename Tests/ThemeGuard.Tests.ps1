@@ -580,6 +580,38 @@ Describe 'Titles are in Title Case (D-12)' {
         @(Get-XamlTitle -Text $_.Text | Where-Object { -not (Test-TitleCase $_) }) | Should -BeNullOrEmpty
     }
 
+    It 'has Title Case for every field label, tab header and list entry in <_.Source>' -ForEach $script:AppDocumentCase {
+        @(Get-XamlLabelText -Text $_.Text | Where-Object { -not (Test-LabelTitleCase $_) }) | Should -BeNullOrEmpty
+    }
+
+    It 'has Title Case for every label, header, list entry and dialog title that <_.Name> sets from code (D-103)' -ForEach @(@{ Name = 'start-ccm.ps1'; Path = (Join-Path $script:RepoRoot 'start-ccm.ps1') }) {
+        $texts = @(Get-ScriptLabelText -Path $_.Path)
+        @($texts | Where-Object { -not (Test-LabelTitleCase $_) }) | Should -BeNullOrEmpty
+    }
+
+    It 'reads the labels, the list entries and the titles that the checks above must see' {
+        $texts = @(Get-ScriptLabelText -Path (Join-Path $script:RepoRoot 'start-ccm.ps1'))
+        $texts.Count | Should -BeGreaterThan 40
+        foreach ($expected in 'Built-In Only', 'Empty (Zero Members)', 'Registry Surface:', 'Depends On:', 'Loading Collections', 'CSV Files (*.csv)', 'Confirm Deploy') {
+            $texts | Should -Contain $expected
+        }
+        $labels = @(Get-XamlLabelText -Text (@($script:XamlDocs | Where-Object { $_.Source -like 'start-ccm.ps1 here-string*' -and $_.Text -match 'FieldLabel' }) | ForEach-Object { $_.Text } | Select-Object -First 1))
+        $labels.Count | Should -BeGreaterThan 3
+        $all = @($script:XamlDocs | Where-Object { $_.Source -notlike 'SuiteCommon.psm1*' } | ForEach-Object { Get-XamlLabelText -Text $_.Text })
+        $all | Should -Contain 'Remediation Script (Optional)'
+        $all | Should -Contain 'Has Query Rules'
+        $all | Should -Contain '(Unchanged)'
+    }
+
+    It 'recognizes a label, a hint and a list entry in Title Case (the check itself)' {
+        foreach ($ok in 'Registry Surface:', 'Remediation Script (Optional)', 'Key Name * (Example: SOFTWARE\Vendor\Product)', 'Key Name (Blank keeps it)', 'Empty (Zero Members)', '(Unchanged)', 'CSV Files (*.csv)', 'Deployments of "{0}" -- Load Failed', 'Editing Rules in: {0}  ({1}, {2} members)', 'Loading CI / CB', 'OS Scope (Client): {0}') {
+            Test-LabelTitleCase $ok | Should -BeTrue -Because $ok
+        }
+        foreach ($bad in 'Registry surface:', 'Remediation Script (optional)', 'Key Name (blank keeps it)', 'Built-in only', 'Has direct members', '(unchanged)', 'CSV files (*.csv)', 'Deployments -- select a baseline', 'Depends on:', 'Loading collections') {
+            Test-LabelTitleCase $bad | Should -BeFalse -Because $bad
+        }
+    }
+
     It 'finds titles to check in the main window and in the dialogs' {
         $docs = @($script:XamlDocs | Where-Object { $_.Source -notlike 'SuiteCommon.psm1*' })
         @(Get-XamlTitle -Text @($docs | Where-Object { $_.Source -eq 'MainWindow.xaml' })[0].Text).Count | Should -BeGreaterThan 10
