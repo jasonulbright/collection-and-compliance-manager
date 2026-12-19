@@ -35,7 +35,8 @@ BeforeAll {
         $script:Measured[$key] = Invoke-WpfSta -Arguments @{ Dark = $dark; Config = $script:AppConfig; Dialog = $oneDialog } -Script {
             $cfg = $Arguments.Config
             $w = Open-TestWindow -XamlPath (Join-Path $Root $cfg.Xaml) -Dark $Arguments.Dark
-            Initialize-ShellTheme -Window $w -Dark $Arguments.Dark -Views $cfg.Views -OptionsButtonName $cfg.OptionsButton -LogLabelName $cfg.LogLabel -ActiveView $cfg.Views[0].Name
+            # The second view is the active one in the sidebar, so that the first sidebar button, which the report samples, is idle. The active button already has the pressed fill (Q-237).
+            Initialize-ShellTheme -Window $w -Dark $Arguments.Dark -Views $cfg.Views -OptionsButtonName $cfg.OptionsButton -LogLabelName $cfg.LogLabel -ActiveView $cfg.Views[1].Name
             foreach ($v in $cfg.Views) { $w.FindName($v.Container).Visibility = if ($v.Name -eq $cfg.Views[0].Name) { 'Visible' } else { 'Collapsed' } }
             Wait-Layout $w
             try {
@@ -85,6 +86,17 @@ Describe 'Button states <Theme>' -ForEach $script:ThemeCases -Skip:(-not $script
                 if ($st.FillLuminance -lt 0.03) { $bad += ('{0} {1}: fill {2} luminance {3} is black' -f $r.Name, $s, $st.Fill, $st.FillLuminance) }
                 $step = ([math]::Max($st.FillLuminance, $r.States['normal'].FillLuminance) + 0.05) / ([math]::Min($st.FillLuminance, $r.States['normal'].FillLuminance) + 0.05)
                 if ($r.Source -eq 'dialog' -and $step -lt 1.05) { $bad += ('{0} {1}: fill {2} is the same as normal {3}' -f $r.Name, $s, $st.Fill, $r.States['normal'].Fill) }
+            }
+        }
+        $bad | Should -BeNullOrEmpty
+    }
+
+    It 'changes the fill of every sampled button by a visible step in hover and in pressed (Q-237: the sidebar button looked the same pressed as idle)' {
+        $bad = @()
+        foreach ($r in $script:Rows) {
+            foreach ($s in 'hover', 'pressed') {
+                $step = ([math]::Max($r.States[$s].FillLuminance, $r.States['normal'].FillLuminance) + 0.05) / ([math]::Min($r.States[$s].FillLuminance, $r.States['normal'].FillLuminance) + 0.05)
+                if ($step -lt 1.05) { $bad += ('{0} {1}: fill {2} does not differ from normal {3}' -f $r.Name, $s, $r.States[$s].Fill, $r.States['normal'].Fill) }
             }
         }
         $bad | Should -BeNullOrEmpty

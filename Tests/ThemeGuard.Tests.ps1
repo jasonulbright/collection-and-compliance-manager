@@ -72,6 +72,38 @@ Describe 'Blue backgrounds have white text (a)' {
         Test-WhiteBrush (Get-SetterValue $fg[0]) | Should -BeTrue
     }
 
+    It 'shows a hover and a pressed fill on the sidebar button that differ from the idle fill in both themes (Q-237)' {
+        $doc = @($script:XamlDocs | Where-Object { $_.Source -eq 'MainWindow.xaml' })[0]
+        [xml]$x = $doc.Text
+        $template = $x.SelectSingleNode('//*[local-name()="ControlTemplate"][@*[local-name()="Key"]="SidebarButtonTemplate"]')
+        foreach ($state in @(@{ Property = 'IsMouseOver'; Brush = 'SuiteAccentHover' }, @{ Property = 'IsPressed'; Brush = 'SuiteAccentPressed' })) {
+            # The hover trigger also needs IsEnabled, so that a disabled button shows no hover fill.
+            $trigger = if ($state.Property -eq 'IsMouseOver') { $template.SelectSingleNode('.//*[local-name()="MultiTrigger"][*[local-name()="MultiTrigger.Conditions"]/*[@Property="IsMouseOver"]][*[local-name()="MultiTrigger.Conditions"]/*[@Property="IsEnabled" and @Value="True"]]') }
+                       else { $template.SelectSingleNode(('.//*[local-name()="Trigger"][@Property="{0}"]' -f $state.Property)) }
+            $trigger | Should -Not -BeNullOrEmpty -Because ('the template has no trigger for {0}' -f $state.Property)
+            $bg = @($trigger.SelectNodes('*[local-name()="Setter"]') | Where-Object { $_.GetAttribute('Property') -eq 'Background' -and $_.GetAttribute('TargetName') -eq 'Bd' })
+            $bg.Count | Should -Be 1
+            $bg[0].GetAttribute('Value') | Should -Match ([regex]::Escape($state.Brush)) -Because 'the accent color of the theme is the idle fill of the light theme, so it shows no change'
+        }
+        # The idle fill of the light theme and the two state fills must differ by a visible step.
+        $psm = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'Lib\SuiteCommon\SuiteCommon.psm1') -Raw
+        function Get-BrushHex([string]$Name) { if ($psm -match ('(?m)^\s*{0}\s*=\s*\$bc\.ConvertFrom\(''#([0-9A-Fa-f]{{6}})''\)' -f $Name)) { $Matches[1] } else { throw "Brush $Name not found" } }
+        function Get-Lum([string]$Hex) {
+            $c = foreach ($i in 0, 2, 4) { $v = [Convert]::ToInt32($Hex.Substring($i, 2), 16) / 255.0; if ($v -le 0.03928) { $v / 12.92 } else { [math]::Pow(($v + 0.055) / 1.055, 2.4) } }
+            0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2]
+        }
+        $idle = Get-Lum (Get-BrushHex 'LightWfBg')
+        foreach ($n in 'AccentHoverLight', 'AccentPressedLight') {
+            $l = Get-Lum (Get-BrushHex $n)
+            ([math]::Max($l, $idle) + 0.05) / ([math]::Min($l, $idle) + 0.05) | Should -BeGreaterOrEqual 1.05 -Because ('{0} must differ from the idle fill' -f $n)
+        }
+        $idleDark = Get-Lum (Get-BrushHex 'DarkButtonBg')
+        foreach ($n in 'AccentHoverDark', 'AccentPressedDark') {
+            $l = Get-Lum (Get-BrushHex $n)
+            ([math]::Max($l, $idleDark) + 0.05) / ([math]::Min($l, $idleDark) + 0.05) | Should -BeGreaterOrEqual 1.05 -Because ('{0} must differ from the idle fill' -f $n)
+        }
+    }
+
     It 'sets white text on the selected state of <Target> in <Source>' -ForEach @(
         @{ Source = 'MainWindow.xaml'; Target = 'ViewDataGridRow'; Kind = 'key'; Property = 'IsSelected' }
         @{ Source = 'MainWindow.xaml'; Target = 'GridCellStyle'; Kind = 'key'; Property = 'IsSelected' }

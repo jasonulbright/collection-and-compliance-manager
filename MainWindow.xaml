@@ -33,12 +33,17 @@
                                       SnapsToDevicePixels="True"/>
                 </Border>
                 <ControlTemplate.Triggers>
+                    <!-- Hover and pressed use the shared brushes of the accent button. In the light theme the idle fill is blue, so a trigger that sets the accent color again shows no change. -->
+                    <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                            <Condition Property="IsMouseOver" Value="True"/>
+                            <Condition Property="IsEnabled" Value="True"/>
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SuiteAccentHover}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.IdealForeground}"/>
+                    </MultiTrigger>
                     <Trigger Property="IsPressed" Value="True">
-                        <Setter TargetName="Bd" Property="Background">
-                            <Setter.Value>
-                                <SolidColorBrush Color="{DynamicResource MahApps.Colors.AccentBase}"/>
-                            </Setter.Value>
-                        </Setter>
+                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SuiteAccentPressed}"/>
                         <!-- The pressed state is blue, so it carries white text. -->
                         <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.IdealForeground}"/>
                     </Trigger>

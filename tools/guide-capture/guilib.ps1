@@ -131,9 +131,14 @@ function Register-RunProcess($Process, [string]$Key) {
 # edge of the dialog image cuts off. All other tooltips show. The app is dot-sourced, so that its functions and variables are in the same
 # scope as when it is started by itself.
 $script:NoTips = Join-Path $PSScriptRoot 'notips.ps1'
+# While this file exists, the captured app shows no tooltip at all. The file is in the temp folder, outside the repository. A hover or a pressed shot of a state sets it (Tips-Off), because a tooltip hides the state.
+$script:TipOffFlag = Join-Path ([System.IO.Path]::GetTempPath()) ('ccm-capture-tips-{0}.off' -f $PID)
+function Tips-Off { Set-Content -LiteralPath $script:TipOffFlag -Value 'off' -Encoding ASCII }
+function Tips-On { Remove-Item -LiteralPath $script:TipOffFlag -Force -ErrorAction SilentlyContinue }
+Tips-On
 @(
     'Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase'
-    '[System.Windows.EventManager]::RegisterClassHandler([System.Windows.FrameworkElement], [System.Windows.FrameworkElement]::ToolTipOpeningEvent, [System.Windows.Controls.ToolTipEventHandler] { if ([string]$args[0].ToolTip -eq ''The messages that the app writes while it works.'' -or ($args[0] -is [System.Windows.Controls.Button] -and [System.Windows.Window]::GetWindow($args[0]).Owner)) { $args[1].Handled = $true } })'
+    '[System.Windows.EventManager]::RegisterClassHandler([System.Windows.FrameworkElement], [System.Windows.FrameworkElement]::ToolTipOpeningEvent, [System.Windows.Controls.ToolTipEventHandler] { if ((Test-Path -LiteralPath ''__TIPOFF__'') -or ([string]$args[0].ToolTip -eq ''The messages that the app writes while it works.'') -or ($args[0] -is [System.Windows.Controls.Button] -and [System.Windows.Window]::GetWindow($args[0]).Owner)) { $args[1].Handled = $true } })'.Replace('__TIPOFF__', $script:TipOffFlag.Replace("'", "''"))
     '. $args[0]'
 ) | Set-Content -LiteralPath $script:NoTips -Encoding ASCII
 function Start-App([string]$Script, [string]$Title) {

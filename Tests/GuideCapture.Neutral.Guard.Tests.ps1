@@ -21,4 +21,19 @@ Describe 'Capture tool: neutral lab folder and no stray tooltip' {
         $script:Lib | Should -Match 'ControlType\]::ToolTip'
         $script:Lib | Should -Match 'TOOLTIP still shown'
     }
+    It 'shows no tooltip in a hover or pressed state shot (Q-237)' {
+        # The tooltip handler of the captured app stops every tooltip while the flag file exists.
+        $script:Lib | Should -Match 'function Tips-Off'
+        $script:Lib | Should -Match 'function Tips-On'
+        $script:Lib | Should -Match "Test-Path -LiteralPath ''__TIPOFF__''"
+        $script:Lib | Should -Match "Replace\('__TIPOFF__'"
+        $steps = Get-Content -LiteralPath (Join-Path $script:Dir 'steps-guide.ps1') -Raw
+        $fn = [regex]::Match($steps, '(?s)function Sample-States.*?\r?\n\}').Value
+        $fn | Should -Not -BeNullOrEmpty
+        $off = $fn.IndexOf('Tips-Off'); $hover = $fn.IndexOf("'-hover')"); $pressed = $fn.IndexOf("'-pressed')"); $on = $fn.IndexOf('Tips-On')
+        $off | Should -BeGreaterThan -1
+        $off | Should -BeLessThan $hover
+        $pressed | Should -BeLessThan $on
+        $fn | Should -Match 'finally\s*\{\s*Tips-On'
+    }
 }

@@ -132,8 +132,12 @@ function OpenDlg([string]$Button, [string]$Title) { Invoke-El (Get-El $win $Butt
 function CloseDlg($d) { Focus-Win $d; Send-Keys '{ESC}'; Start-Sleep -Seconds 1 }
 function Sample-States($El, [string]$Name, $Scope) {
   Sample-El $El ($Name + ' normal')
-  Move-To $El; Start-Sleep -Milliseconds 700; Sample-El $El ($Name + ' hover'); Shot $Scope ('light-state-' + $Name + '-hover') -Hover
-  Hold-Press $El; Sample-El $El ($Name + ' pressed'); Shot $Scope ('light-state-' + $Name + '-pressed') -Hover; Release-Press
+  # The app shows no tooltip while the two state shots are taken: a tooltip hides the state (Q-237).
+  Tips-Off
+  try {
+    Move-To $El; Start-Sleep -Milliseconds 700; Sample-El $El ($Name + ' hover'); Shot $Scope ('light-state-' + $Name + '-hover') -Hover
+    Hold-Press $El; Sample-El $El ($Name + ' pressed'); Shot $Scope ('light-state-' + $Name + '-pressed') -Hover; Release-Press
+  } finally { Tips-On }
 }
 Section 'light states' {
   Extra 'collections' {
