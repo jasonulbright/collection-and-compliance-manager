@@ -34,10 +34,14 @@
                 </Border>
                 <ControlTemplate.Triggers>
                     <!-- Hover and pressed use the shared brushes of the accent button. In the light theme the idle fill is blue, so a trigger that sets the accent color again shows no change. -->
-                    <Trigger Property="IsMouseOver" Value="True">
+                    <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                            <Condition Property="IsMouseOver" Value="True"/>
+                            <Condition Property="IsEnabled" Value="True"/>
+                        </MultiTrigger.Conditions>
                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SuiteAccentHover}"/>
                         <Setter Property="Foreground" Value="{DynamicResource MahApps.Brushes.IdealForeground}"/>
-                    </Trigger>
+                    </MultiTrigger>
                     <Trigger Property="IsPressed" Value="True">
                         <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SuiteAccentPressed}"/>
                         <!-- The pressed state is blue, so it carries white text. -->
@@ -324,7 +328,7 @@
                 <StackPanel>
                     <TextBlock x:Name="txtModuleTitle" Text="Collections" FontSize="18" FontWeight="SemiBold"/>
                     <TextBlock x:Name="txtModuleSubtitle"
-                               Text="All device collections in the site. Configure Site / Provider in Options, then select Refresh."
+                               Text="Configure Site / Provider in Options, then select Refresh."
                                FontSize="11"
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource MahApps.Brushes.Gray1}"

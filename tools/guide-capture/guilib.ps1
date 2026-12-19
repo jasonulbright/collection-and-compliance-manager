@@ -131,8 +131,8 @@ function Register-RunProcess($Process, [string]$Key) {
 # edge of the dialog image cuts off. All other tooltips show. The app is dot-sourced, so that its functions and variables are in the same
 # scope as when it is started by itself.
 $script:NoTips = Join-Path $PSScriptRoot 'notips.ps1'
-# While this file exists, the captured app shows no tooltip at all. A hover or a pressed shot of a state sets it (Tips-Off), because a tooltip hides the state.
-$script:TipOffFlag = Join-Path $PSScriptRoot 'tips.off'
+# While this file exists, the captured app shows no tooltip at all. The file is in the temp folder, outside the repository. A hover or a pressed shot of a state sets it (Tips-Off), because a tooltip hides the state.
+$script:TipOffFlag = Join-Path ([System.IO.Path]::GetTempPath()) ('ccm-capture-tips-{0}.off' -f $PID)
 function Tips-Off { Set-Content -LiteralPath $script:TipOffFlag -Value 'off' -Encoding ASCII }
 function Tips-On { Remove-Item -LiteralPath $script:TipOffFlag -Force -ErrorAction SilentlyContinue }
 Tips-On

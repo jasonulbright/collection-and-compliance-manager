@@ -77,7 +77,9 @@ Describe 'Blue backgrounds have white text (a)' {
         [xml]$x = $doc.Text
         $template = $x.SelectSingleNode('//*[local-name()="ControlTemplate"][@*[local-name()="Key"]="SidebarButtonTemplate"]')
         foreach ($state in @(@{ Property = 'IsMouseOver'; Brush = 'SuiteAccentHover' }, @{ Property = 'IsPressed'; Brush = 'SuiteAccentPressed' })) {
-            $trigger = $template.SelectSingleNode(('.//*[local-name()="Trigger"][@Property="{0}"]' -f $state.Property))
+            # The hover trigger also needs IsEnabled, so that a disabled button shows no hover fill.
+            $trigger = if ($state.Property -eq 'IsMouseOver') { $template.SelectSingleNode('.//*[local-name()="MultiTrigger"][*[local-name()="MultiTrigger.Conditions"]/*[@Property="IsMouseOver"]][*[local-name()="MultiTrigger.Conditions"]/*[@Property="IsEnabled" and @Value="True"]]') }
+                       else { $template.SelectSingleNode(('.//*[local-name()="Trigger"][@Property="{0}"]' -f $state.Property)) }
             $trigger | Should -Not -BeNullOrEmpty -Because ('the template has no trigger for {0}' -f $state.Property)
             $bg = @($trigger.SelectNodes('*[local-name()="Setter"]') | Where-Object { $_.GetAttribute('Property') -eq 'Background' -and $_.GetAttribute('TargetName') -eq 'Bd' })
             $bg.Count | Should -Be 1
