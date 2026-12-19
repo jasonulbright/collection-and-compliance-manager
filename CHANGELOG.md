@@ -2,14 +2,20 @@
 
 ## [Unreleased]
 
+## [2026.12.19.0040] - 2026-12-19
+
+## Sidebar buttons show hover and pressed states in the light theme
+
 ### Changed
 
-- Write the filter list entries, the labels of the detail panes, the headers, the progress titles and the save dialog file types in Title Case. Saved settings, the saved view and the names that the app creates do not change.
+- Write filter entries, pane labels, headers and file types in Title Case.
+- Update the guide images.
+- Update the shared library.
 
 ### Fixed
 
-- Show the same page subtitle of the Collections view when the window opens and after a view change.
-- Show a different fill for the sidebar buttons when the pointer is over them and when they are pressed, in the light theme. The guide capture shows no tooltip in the images of the hover and pressed states.
+- Show the same Collections subtitle at start and after a view change.
+- Show different fills for hovered and pressed sidebar buttons in the light theme.
 
 ## [2026.12.14.0039] - 2026-12-14
 
