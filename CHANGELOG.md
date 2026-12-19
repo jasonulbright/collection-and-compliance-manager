@@ -6,6 +6,11 @@
 
 - Write the filter list entries, the labels of the detail panes, the headers, the progress titles and the save dialog file types in Title Case. Saved settings, the saved view and the names that the app creates do not change.
 
+### Fixed
+
+- Show the same page subtitle of the Collections view when the window opens and after a view change.
+- Show a different fill for the sidebar buttons when the pointer is over them and when they are pressed, in the light theme. The guide capture shows no tooltip in the images of the hover and pressed states.
+
 ## [2026.12.14.0039] - 2026-12-14
 
 ## The guide images show the current application
