@@ -41,6 +41,14 @@ Describe 'Get-CatalogDeployTargetName' {
         @(Get-CatalogDeployTargetName -Values @{ CollectionName = ''; ClientCollectionName = '  '; DetectOnly = $true; SiteCode = 'MCM' }).Count | Should -Be 0
     }
 
+    It 'names no collection when the run skips the deploy: <Skip>' -ForEach @(@{ Skip = $true }, @{ Skip = 'True' }, @{ Skip = '1' }) {
+        @(Get-CatalogDeployTargetName -Values @{ HtEnabledCollectionName = 'A'; HtDisabledCollectionName = 'B'; SkipDeploy = $Skip }).Count | Should -Be 0
+    }
+
+    It 'names the collections when the run does not skip the deploy' {
+        @(Get-CatalogDeployTargetName -Values @{ HtEnabledCollectionName = 'A'; HtDisabledCollectionName = 'B'; SkipDeploy = $false }).Count | Should -Be 2
+    }
+
     It 'lists one name once' {
         @(Get-CatalogDeployTargetName -Values @{ CollectionName = 'A'; ServerCollectionName = 'A' }).Count | Should -Be 1
     }
@@ -114,6 +122,12 @@ Describe 'Get-CatalogDeployGuard' {
         @{ Count = 501; Extra = $true }, @{ Count = 500; Extra = $false }, @{ Count = 499; Extra = $false }
     ) {
         (Get-CatalogDeployGuard -Target (New-Target -Count $Count) -Remediate $true -LargeMemberCount 500).ExtraConfirm | Should -Be $Extra
+    }
+
+    It 'asks for a second confirm when the member count is not known' {
+        $g = Get-CatalogDeployGuard -Target (New-Target -Name 'Mystery' -Id '?' -Count -1) -Remediate $true
+        $g.ExtraConfirm | Should -BeTrue
+        $g.Warnings[0] | Should -BeLike "*'Mystery'*not known*"
     }
 
     It 'uses the limit that it is given' {
@@ -264,5 +278,6 @@ Describe 'The shell checks before a deploy' {
         $fn = Get-ShellFunction -Name 'Invoke-LiveDeploymentBulk'
         $fn | Should -Match "(?s)'EnableRemediation'.*Get-CatalogDeployGuard.*Confirm Remediation.*Invoke-LiveDeploymentAction"
         $fn | Should -BeLike '*members)*'
+        $fn | Should -BeLike '*member count not known*'
     }
 }

@@ -1488,15 +1488,17 @@ function Invoke-CcmScriptFile {
         The caller has already checked the script (Test-CatalogScriptAllowed). The child gets -NoProfile -NonInteractive and
         a closed input stream, so a script that asks a question fails and does not wait. -ExecutionPolicy Bypass is used only
         because the shipped scripts are unsigned and are vouched for by a pinned hash. Standard output and standard error are
-        read as lines, in the order they come. At most -MaxLines lines are kept (a line is cut at 4000 characters). The child
+        read in blocks and cut into lines, in the order they come. At most -MaxLines lines are kept, and a line is cut at 4000
+        characters (the rest of the line is dropped as it is read, so a line without an end cannot fill the memory). The child
         is stopped, by the handle of the process that this function started, when -TimeoutSeconds pass or when
-        -CancelState.Requested is set. Returns ExitCode, Output, Success, TimedOut, Canceled and Truncated.
+        -CancelState.Requested is set. The child process only is stopped: a process that the script started stays. Returns
+        ExitCode, Output, Success, TimedOut, Canceled and Truncated.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$ScriptPath,
         [string[]]$ArgumentList = @(),
-        [string]$PowerShellPath = 'powershell.exe',
+        [string]$PowerShellPath = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'),
         [ValidateRange(1, 86400)][int]$TimeoutSeconds = 1800,
         [ValidateRange(1, 100000)][int]$MaxLines = 2000,
         [hashtable]$CancelState
@@ -1512,44 +1514,67 @@ function Invoke-CcmScriptFile {
     $info.RedirectStandardError = $true
 
     $lines = New-Object 'System.Collections.Generic.List[string]'
+    $limit = 4000
     $truncated = $false
     $timedOut = $false
     $canceled = $false
     $process = [System.Diagnostics.Process]::Start($info)
     try {
         $process.StandardInput.Close()
-        $outTask = $process.StandardOutput.ReadLineAsync()
-        $errTask = $process.StandardError.ReadLineAsync()
-        $outOpen = $true
-        $errOpen = $true
+        # One reader state for each stream: the open task, its buffer, the text of the line in progress, and whether the rest of a
+        # long line is being dropped.
+        $readers = @(
+            @{ Reader = $process.StandardOutput; Buffer = (New-Object char[] 4096); Pending = ''; Skip = $false; Open = $true; Task = $null }
+            @{ Reader = $process.StandardError;  Buffer = (New-Object char[] 4096); Pending = ''; Skip = $false; Open = $true; Task = $null }
+        )
+        foreach ($r in $readers) { $r.Task = $r.Reader.ReadAsync($r.Buffer, 0, $r.Buffer.Length) }
         $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-        while ($outOpen -or $errOpen) {
+        while ($readers | Where-Object { $_.Open }) {
             $moved = $false
-            foreach ($name in 'out', 'err') {
-                $task = if ($name -eq 'out') { $outTask } else { $errTask }
-                $open = if ($name -eq 'out') { $outOpen } else { $errOpen }
-                if (-not $open -or -not $task.IsCompleted) { continue }
+            foreach ($r in $readers) {
+                if (-not $r.Open -or -not $r.Task.IsCompleted) { continue }
                 $moved = $true
-                $line = $null
-                try { $line = $task.Result } catch { $line = $null }
-                if ($null -eq $line) {
-                    if ($name -eq 'out') { $outOpen = $false } else { $errOpen = $false }
-                    continue
+                $count = 0
+                try { $count = $r.Task.Result } catch { $count = 0 }
+                $done = @()
+                if ($count -le 0) {
+                    $r.Open = $false
+                    if ($r.Pending.Length -gt 0) { $done += $r.Pending; $r.Pending = '' }
+                } else {
+                    $text = [string]::new($r.Buffer, 0, $count)
+                    $pieces = $text.Split("`n")
+                    for ($i = 0; $i -lt $pieces.Count; $i++) {
+                        $piece = $pieces[$i]
+                        if (-not $r.Skip) {
+                            $r.Pending += $piece
+                            if ($r.Pending.Length -gt $limit) { $r.Pending = $r.Pending.Substring(0, $limit); $r.Skip = $true }
+                        }
+                        if ($i -lt $pieces.Count - 1) {
+                            $done += $r.Pending
+                            $r.Pending = ''
+                            $r.Skip = $false
+                        }
+                    }
+                    $r.Task = $r.Reader.ReadAsync($r.Buffer, 0, $r.Buffer.Length)
                 }
-                if ($lines.Count -lt $MaxLines) {
-                    $lines.Add($(if ($line.Length -gt 4000) { $line.Substring(0, 4000) } else { $line }))
-                } else { $truncated = $true }
-                if ($name -eq 'out') { $outTask = $process.StandardOutput.ReadLineAsync() } else { $errTask = $process.StandardError.ReadLineAsync() }
+                foreach ($line in $done) {
+                    if ($lines.Count -lt $MaxLines) { $lines.Add($line.TrimEnd("`r")) } else { $truncated = $true }
+                }
             }
             if ([DateTime]::UtcNow -ge $deadline) { $timedOut = $true; break }
             if ($CancelState -and $CancelState['Requested']) { $canceled = $true; break }
             if (-not $moved) { Start-Sleep -Milliseconds 25 }
         }
+        if (-not $timedOut -and -not $canceled) {
+            # Both streams ended. A child that closed them and runs on is still held to the time limit and the cancel flag.
+            while (-not $process.WaitForExit(100)) {
+                if ([DateTime]::UtcNow -ge $deadline) { $timedOut = $true; break }
+                if ($CancelState -and $CancelState['Requested']) { $canceled = $true; break }
+            }
+        }
         if ($timedOut -or $canceled) {
             try { $process.Kill() } catch { $null = $_ }
             [void]$process.WaitForExit(5000)
-        } else {
-            $process.WaitForExit()
         }
         $exit = if ($process.HasExited) { [int]$process.ExitCode } else { -1 }
     } finally {
@@ -1583,7 +1608,7 @@ function Invoke-CatalogBuilder {
     param(
         [Parameter(Mandatory)]$Entry,
         [hashtable]$Values = @{},
-        [string]$PowerShellPath = 'powershell.exe',
+        [string]$PowerShellPath = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'),
         [string]$ToolRoot = $script:CcmToolRoot,
         [hashtable]$PinnedHash,
         [int]$TimeoutSeconds = 1800,
@@ -1642,7 +1667,7 @@ function Invoke-CatalogCreator {
         [Parameter(Mandatory)][string]$EntryPath,
         [Parameter(Mandatory)][string]$SiteCode,
         [Parameter(Mandatory)][string]$SiteServer,
-        [string]$PowerShellPath = 'powershell.exe',
+        [string]$PowerShellPath = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'),
         [string]$ToolRoot = $script:CcmToolRoot,
         [hashtable]$PinnedHash,
         [int]$TimeoutSeconds = 1800,
@@ -1712,6 +1737,8 @@ function Get-CatalogDeployTargetName {
     [CmdletBinding()]
     [OutputType([string[]])]
     param([Parameter(Mandatory)][hashtable]$Values)
+    # A run that skips the deploy uses no collection.
+    if ($Values.ContainsKey('SkipDeploy') -and (($Values['SkipDeploy'] -is [bool] -and $Values['SkipDeploy']) -or [string]$Values['SkipDeploy'] -in 'True', '1')) { return [string[]]@() }
     $names = foreach ($k in $Values.Keys) {
         if ([string]$k -match 'Collection' -and $Values[$k] -isnot [bool] -and -not [string]::IsNullOrWhiteSpace([string]$Values[$k])) { ([string]$Values[$k]).Trim() }
     }
@@ -1749,7 +1776,7 @@ function Get-CatalogDeployGuard {
     .DESCRIPTION
         A target that is missing or that has an ambiguous name is refused (Refusal is not empty). A deploy that remediates
         (-Remediate) also needs a second confirm (ExtraConfirm) when a target is All Systems, another built-in collection,
-        or has more members than -LargeMemberCount. Warnings holds one sentence for each reason. A detect-only deploy
+        or has more members than -LargeMemberCount, or has no known member count (MemberCount below 0). Warnings holds one sentence for each reason. A detect-only deploy
         needs no second confirm. Each Target has Name, Found, Ambiguous, CollectionID, MemberCount, IsBuiltIn and IsAllSystems.
     #>
     [CmdletBinding()]
@@ -1764,6 +1791,7 @@ function Get-CatalogDeployGuard {
         if (-not $t.Found) { $refusals.Add(("Collection '{0}' was not found on the site." -f $t.Name)); continue }
         if ($t.Ambiguous) { $refusals.Add(("Collection name '{0}' matches more than one collection. Rename one of them first." -f $t.Name)); continue }
         if (-not $Remediate) { continue }
+        if ([int]$t.MemberCount -lt 0) { $warnings.Add(("'{0}': the member count is not known." -f $t.Name)); continue }
         if ($t.IsAllSystems) { $warnings.Add(("'{0}' is All Systems ({1}, {2} members). Every client gets the change." -f $t.Name, $t.CollectionID, $t.MemberCount)) }
         elseif ($t.IsBuiltIn) { $warnings.Add(("'{0}' is a built-in collection ({1}, {2} members)." -f $t.Name, $t.CollectionID, $t.MemberCount)) }
         if (-not $t.IsBuiltIn -and [int]$t.MemberCount -gt $LargeMemberCount) {

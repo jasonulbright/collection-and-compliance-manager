@@ -2333,19 +2333,25 @@ function Invoke-LiveDeploymentBulk {
         'Reassign'           { 'reassign' }
     }
     # With remediation on, a deployment changes the settings on every member: show the member count of each collection.
+    # A name that is not in the list, or that two collections share, has no known member count.
     $known = @{}
-    foreach ($c in @($script:Collections)) { if ($c -and $c.Name) { $known[[string]$c.Name] = $c } }
+    $shared = @{}
+    foreach ($c in @($script:Collections)) {
+        if (-not ($c -and $c.Name)) { continue }
+        if ($known.ContainsKey([string]$c.Name)) { $shared[[string]$c.Name] = $true }
+        $known[[string]$c.Name] = $c
+    }
     $targets = @()
     if ($Action -eq 'EnableRemediation') {
         $targets = @(@($deps) | ForEach-Object {
                 $c = $known[[string]$_.CollectionName]
-                if ($c) { [pscustomobject]@{ Name = [string]$_.CollectionName; Found = $true; Ambiguous = $false; CollectionID = [string]$c.CollectionID; MemberCount = [int]$c.MemberCount; IsBuiltIn = [bool]($c.CollectionID -like 'SMS*'); IsAllSystems = ([string]$c.CollectionID -eq 'SMS00001') } }
-                else { [pscustomobject]@{ Name = [string]$_.CollectionName; Found = $true; Ambiguous = $false; CollectionID = '?'; MemberCount = 0; IsBuiltIn = $false; IsAllSystems = $false } }
+                if ($c -and -not $shared.ContainsKey([string]$_.CollectionName)) { [pscustomobject]@{ Name = [string]$_.CollectionName; Found = $true; Ambiguous = $false; CollectionID = [string]$c.CollectionID; MemberCount = [int]$c.MemberCount; IsBuiltIn = [bool]($c.CollectionID -like 'SMS*'); IsAllSystems = ([string]$c.CollectionID -eq 'SMS00001') } }
+                else { [pscustomobject]@{ Name = [string]$_.CollectionName; Found = $true; Ambiguous = $false; CollectionID = '?'; MemberCount = -1; IsBuiltIn = $false; IsAllSystems = $false } }
             })
     }
     $collList = (@($deps) | ForEach-Object {
             $c = $known[[string]$_.CollectionName]
-            if ($Action -eq 'EnableRemediation' -and $c) { '  - {0} ({1} members)' -f $_.CollectionName, $c.MemberCount } else { '  - ' + $_.CollectionName }
+            if ($Action -eq 'EnableRemediation' -and $c -and -not $shared.ContainsKey([string]$_.CollectionName)) { '  - {0} ({1} members)' -f $_.CollectionName, $c.MemberCount } elseif ($Action -eq 'EnableRemediation') { '  - {0} (member count not known)' -f $_.CollectionName } else { '  - ' + $_.CollectionName }
         }) -join "`r`n"
     $msg = ("About to {0} {1} deployment(s) of baseline '{2}':`r`n{3}" -f $verb, @($deps).Count, $bn, $collList)
     if ($Action -eq 'Reassign') { $msg += ("`r`n`r`nNew collection: {0}  (created detect-only)" -f $newColl) }

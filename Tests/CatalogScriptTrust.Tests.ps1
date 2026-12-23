@@ -106,6 +106,21 @@ Describe 'Resolve-CatalogScriptPath' {
         (Resolve-CatalogScriptPath -BasePath $script:T.Entry -RelativePath $Rel -ToolRoot $script:T.Root).IsContained | Should -BeFalse
     }
 
+    It 'refuses a path through a junction that points out of the tool folder' {
+        $outside = Join-Path $TestDrive 'resolve-junction-target'
+        New-Item -ItemType Directory -Path $outside -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $outside 'x.ps1') -Value '"x"' -Encoding Ascii
+        $link = Join-Path $script:T.Root 'Linked'
+        New-Item -ItemType Junction -Path $link -Target $outside | Out-Null
+        try {
+            $r = Resolve-CatalogScriptPath -BasePath $script:T.Root -RelativePath 'Linked\x.ps1' -ToolRoot $script:T.Root
+            $r.IsContained | Should -BeFalse
+            $r.Reason | Should -BeLike '*link*'
+            $pin = @{ 'Linked/x.ps1' = (Get-CcmScriptHash -Path (Join-Path $link 'x.ps1')) }
+            (Test-CatalogScriptAllowed -FullPath (Join-Path $link 'x.ps1') -ToolRoot $script:T.Root -PinnedHash $pin).Allowed | Should -BeFalse
+        } finally { (Get-Item -LiteralPath $link -Force).Delete() }
+    }
+
     It 'does not accept a folder whose name only starts like the tool folder' {
         $sibling = $script:T.Root + '-evil'
         $r = Resolve-CatalogScriptPath -BasePath $sibling -RelativePath 'x.ps1' -ToolRoot $script:T.Root
@@ -369,6 +384,19 @@ Describe 'Invoke-CcmScriptFile' {
         $r.Output[0] | Should -Be 'line 1'
         $r.Output[-1] | Should -BeLike 'The output was cut after 50 lines.'
         $r.ExitCode | Should -Be 0
+    }
+
+    It 'drops the rest of a very long line and keeps the next line' {
+        $s = New-Script -Name 'wide2.ps1' -Text '[Console]::Out.Write(("y" * 20000) + "`n" + "after")'
+        $r = Invoke-CcmScriptFile -ScriptPath $s -PowerShellPath $script:Pwsh
+        $r.Output[0].Length | Should -Be 4000
+        $r.Output | Should -Contain 'after'
+    }
+
+    It 'holds a child that closed its streams and runs on to the time limit' {
+        $s = New-Script -Name 'closed.ps1' -Text '[Console]::Out.Close(); [Console]::Error.Close(); Start-Sleep -Seconds 120'
+        $r = Invoke-CcmScriptFile -ScriptPath $s -PowerShellPath $script:Pwsh -TimeoutSeconds 3
+        $r.TimedOut | Should -BeTrue
     }
 
     It 'cuts a very long line' {
