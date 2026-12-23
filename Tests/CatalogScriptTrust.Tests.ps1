@@ -6,6 +6,8 @@
 BeforeAll {
     . "$PSScriptRoot\TestHelpers.ps1"
     Import-AppModule
+    # The ConfigMgr cmdlet does not exist on a build runner; a stub lets the mock work there.
+    $script:Stubs = New-CmStub -Name Get-CMDeviceCollection
     $script:Repo = Split-Path -Parent $PSScriptRoot
     $script:Pwsh = (Get-Process -Id $PID).Path
     Mock Write-Log {} -ModuleName CCMCommon
@@ -35,6 +37,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Remove-CmStub -Name $script:Stubs
     Remove-Variable -Name Fx -Scope Global -ErrorAction SilentlyContinue
 }
 
