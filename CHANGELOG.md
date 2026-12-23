@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Run a catalog script only from the tool folder.
+- Require a pinned hash or a valid signature before a catalog script runs.
+- Give catalog scripts a time limit, no input prompt, and a cap on output.
+- Ask before a creator script runs, and show its path and check.
+- Start every catalog deploy in Detect mode.
+- Show the member count of the target collection in the deploy question.
+- Ask a second time before remediating All Systems, a built-in collection, or a large collection.
+- Add the LargeCollectionMembers setting for the size of a large collection.
+
+### Fixed
+
+- Stop a deploy when the configuration items or baselines already exist.
+- Refuse a catalog entry whose builder path leaves the tool folder.
+
 ## [2026.12.19.0040] - 2026-12-19
 
 ## Sidebar buttons show hover and pressed states in the light theme

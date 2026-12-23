@@ -504,7 +504,7 @@ Describe 'Get-CatalogIndex' {
         # A stray folder with no metadata.psd1 -- not a catalog entry; must be skipped.
         New-Item -ItemType Directory -Path (Join-Path $script:catalogRoot 'Configuration\Stray-Folder') -Force | Out-Null
 
-        $script:index = @(Get-CatalogIndex -CatalogPath $script:catalogRoot)
+        $script:index = @(Get-CatalogIndex -CatalogPath $script:catalogRoot -ToolRoot $TestDrive)
     }
 
     It 'throws on a non-existent catalog path' {
@@ -619,7 +619,8 @@ Write-Output "SiteCode=$SiteCode DetectOnly=$DetectOnly"
 if ($SiteCode -eq 'FAIL') { exit 9 }
 exit 0
 '@
-        $script:demoEntry = Get-CatalogEntry -CatalogPath $script:a2Root -Id 'demo'
+        $script:demoEntry = Get-CatalogEntry -CatalogPath $script:a2Root -Id 'demo' -ToolRoot $TestDrive
+        $script:demoPin = @{ 'a2cat/Compliance/Demo/New-DemoBaseline.ps1' = (Get-CcmScriptHash -Path $script:demoEntry.BuilderPath) }
     }
 
     Context 'Get-CatalogEntry' {
@@ -650,13 +651,13 @@ exit 0
 
     Context 'Invoke-CatalogBuilder' {
         It 'spawns the builder, passes args, and reports success' {
-            $r = Invoke-CatalogBuilder -Entry $script:demoEntry -Values @{ SiteCode = 'P01'; DetectOnly = $true }
+            $r = Invoke-CatalogBuilder -Entry $script:demoEntry -Values @{ SiteCode = 'P01'; DetectOnly = $true } -ToolRoot $TestDrive -PinnedHash $script:demoPin
             $r.Success | Should -BeTrue
             $r.ExitCode | Should -Be 0
             ($r.Output -join "`n") | Should -Match 'SiteCode=P01 DetectOnly=True'
         }
         It 'surfaces a non-zero exit code as failure' {
-            $r = Invoke-CatalogBuilder -Entry $script:demoEntry -Values @{ SiteCode = 'FAIL' }
+            $r = Invoke-CatalogBuilder -Entry $script:demoEntry -Values @{ SiteCode = 'FAIL' } -ToolRoot $TestDrive -PinnedHash $script:demoPin
             $r.Success | Should -BeFalse
             $r.ExitCode | Should -Be 9
         }
@@ -669,7 +670,7 @@ exit 0
     Context 'Test-CatalogDependency' {
         It 'resolves a CreatedBy that climbs out of the catalog tree' {
             $dep = $script:demoEntry.DependsOn[0]
-            $r = Test-CatalogDependency -Dependency $dep -EntryPath $script:demoEntry.EntryPath
+            $r = Test-CatalogDependency -Dependency $dep -EntryPath $script:demoEntry.EntryPath -ToolRoot $TestDrive
             $r.Name | Should -Be 'Devices: Demo'
             $r.CanCreate | Should -BeTrue
             $r.CreatorPath | Should -Match 'New-Creator\.ps1$'

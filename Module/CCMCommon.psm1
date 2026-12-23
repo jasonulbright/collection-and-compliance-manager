@@ -31,6 +31,9 @@ if (-not (Get-Module SuiteCommon)) {
     Import-Module (Join-Path $PSScriptRoot '..\Lib\SuiteCommon\SuiteCommon.psd1') -Global -DisableNameChecking
 }
 
+# The folder of this tool (the parent of Module\). Catalog scripts must stay under it.
+$script:CcmToolRoot = Split-Path -Parent $PSScriptRoot
+
 # ---------------------------------------------------------------------------
 # Folder hierarchy (SMS_ObjectContainerNode + SMS_ObjectContainerItem)
 # ---------------------------------------------------------------------------
@@ -1083,6 +1086,9 @@ function Test-CatalogMetadata {
         if ($b -isnot [hashtable]) { $errors.Add('Builder must be a hashtable') }
         else {
             if (($b.ScriptPath -isnot [string]) -or [string]::IsNullOrWhiteSpace($b.ScriptPath)) { $errors.Add('Builder.ScriptPath must be a non-empty string') }
+            elseif ((Test-CcmRootedPath -Path $b.ScriptPath) -or ($b.ScriptPath -match '(^|[\\/])\.\.([\\/]|$)')) {
+                $errors.Add('Builder.ScriptPath must be a relative path inside the entry folder')
+            }
             if ($b.Parameters -isnot [array]) { $errors.Add('Builder.Parameters must be an array') }
             else {
                 $validTypes = @('String', 'Switch', 'Int', 'StringArray')
@@ -1110,6 +1116,9 @@ function Test-CatalogMetadata {
                 if (($d.Type -isnot [string]) -or [string]::IsNullOrWhiteSpace($d.Type)) { $errors.Add("DependsOn[$i].Type must be a non-empty string") }
                 if (($d.Name -isnot [string]) -or [string]::IsNullOrWhiteSpace($d.Name)) { $errors.Add("DependsOn[$i].Name must be a non-empty string") }
                 if (-not $d.ContainsKey('CreatedBy')) { $errors.Add("DependsOn[$i].CreatedBy key is required (may be `$null)") }
+                elseif ($null -ne $d.CreatedBy -and (($d.CreatedBy -isnot [string]) -or (Test-CcmRootedPath -Path ([string]$d.CreatedBy)))) {
+                    $errors.Add("DependsOn[$i].CreatedBy must be a relative path")
+                }
             }
         }
     }
@@ -1150,11 +1159,13 @@ function Get-CatalogIndex {
         IsValid = $false so the Catalog view can surface broken files rather than
         silently drop them.
 
-        BuilderPath is resolved relative to the entry folder. The caller is expected
-        to filter to IsValid entries before offering deploy.
+        BuilderPath is resolved relative to the entry folder and must stay under the folder of
+        this tool (-ToolRoot). An entry whose builder path leaves that folder gets no BuilderPath and
+        IsValid = $false. The caller is expected to filter to IsValid entries before offering deploy.
     #>
     param(
-        [Parameter(Mandatory)][string]$CatalogPath
+        [Parameter(Mandatory)][string]$CatalogPath,
+        [string]$ToolRoot = $script:CcmToolRoot
     )
 
     if (-not (Test-Path -LiteralPath $CatalogPath)) {
@@ -1211,10 +1222,18 @@ function Get-CatalogIndex {
             }
 
             $validation = Test-CatalogMetadata -Metadata $metadata -ExpectedSubcategory $sub.Name
+            $entryErrors = @($validation.Errors)
+            $entryValid = $validation.IsValid
 
             $builderPath = $null
-            if (($metadata.Builder -is [hashtable]) -and $metadata.Builder.ScriptPath) {
-                $builderPath = Join-Path $entry.FullName $metadata.Builder.ScriptPath
+            if (($metadata.Builder -is [hashtable]) -and ($metadata.Builder.ScriptPath -is [string]) -and $metadata.Builder.ScriptPath) {
+                $resolved = Resolve-CatalogScriptPath -BasePath $entry.FullName -RelativePath $metadata.Builder.ScriptPath -ToolRoot $ToolRoot
+                if ($resolved.IsContained) { $builderPath = $resolved.Path }
+                else {
+                    $entryValid = $false
+                    $entryErrors += ('Builder.ScriptPath is refused: {0}' -f $resolved.Reason)
+                    Write-Log ("Catalog entry '{0}': builder script refused: {1}" -f $entry.Name, $resolved.Reason) -Level WARN
+                }
             }
 
             $results.Add([pscustomobject]@{
@@ -1237,8 +1256,8 @@ function Get-CatalogIndex {
                     MetadataPath     = $metaPath
                     BuilderPath      = $builderPath
                     Metadata         = $metadata
-                    IsValid          = $validation.IsValid
-                    ValidationErrors = $validation.Errors
+                    IsValid          = $entryValid
+                    ValidationErrors = [string[]]$entryErrors
                 })
         }
     }
@@ -1259,9 +1278,10 @@ function Get-CatalogEntry {
     #>
     param(
         [Parameter(Mandatory)][string]$CatalogPath,
-        [Parameter(Mandatory)][string]$Id
+        [Parameter(Mandatory)][string]$Id,
+        [string]$ToolRoot = $script:CcmToolRoot
     )
-    return Get-CatalogIndex -CatalogPath $CatalogPath | Where-Object { $_.Id -eq $Id } | Select-Object -First 1
+    return Get-CatalogIndex -CatalogPath $CatalogPath -ToolRoot $ToolRoot | Where-Object { $_.Id -eq $Id } | Select-Object -First 1
 }
 
 function Get-CatalogBuilderArgumentList {
@@ -1305,43 +1325,361 @@ function Get-CatalogBuilderArgumentList {
     return , ([string[]]$argList)
 }
 
+# ---------------------------------------------------------------------------
+# Catalog scripts: where they may be, who vouches for them, how they run
+# ---------------------------------------------------------------------------
+# A builder or a creator script comes from catalog metadata, and the catalog folder can be a share or a clone. A script runs
+# only when it stays under the folder of this tool AND is vouched for: its text matches a pinned SHA-256 value (the list is
+# Module\TrustedScripts.psd1, shipped with the tool, never read from the catalog) or it has a valid Authenticode signature.
+
+function Test-CcmRootedPath {
+    # True for a rooted path, a drive-relative path, a UNC path, and a text that is not a valid path at all.
+    [OutputType([bool])]
+    param([string]$Path)
+    try { return [IO.Path]::IsPathRooted($Path) } catch { return $true }
+}
+
+function Get-CcmScriptHash {
+    <#
+    .SYNOPSIS
+        Returns the SHA-256 of a script file, as upper-case hex, with CRLF counted as LF and without a byte order mark.
+    .DESCRIPTION
+        The same script has CRLF in a Windows checkout and LF in a release archive. The hash ignores that difference and
+        nothing else: every other byte counts.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path)
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $start = 0
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { $start = 3 }
+    $kept = New-Object 'System.Collections.Generic.List[byte]' -ArgumentList $bytes.Length
+    for ($i = $start; $i -lt $bytes.Length; $i++) {
+        if ($bytes[$i] -eq 13 -and ($i + 1) -lt $bytes.Length -and $bytes[$i + 1] -eq 10) { continue }
+        $kept.Add($bytes[$i])
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash($kept.ToArray())) -replace '-', '') } finally { $sha.Dispose() }
+}
+
+function Get-CcmPinnedScriptHash {
+    <#
+    .SYNOPSIS
+        Reads the pinned script hashes that ship with the tool (Module\TrustedScripts.psd1). An empty table when there is none.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([string]$ToolRoot = $script:CcmToolRoot)
+    $file = Join-Path $ToolRoot 'Module\TrustedScripts.psd1'
+    if (-not (Test-Path -LiteralPath $file)) { return @{} }
+    try {
+        $table = Import-PowerShellDataFile -LiteralPath $file -ErrorAction Stop
+        if ($table -is [hashtable]) { return $table }
+    } catch { Write-Log ('The list of pinned scripts could not be read: {0}' -f $_.Exception.Message) -Level WARN }
+    return @{}
+}
+
+function Resolve-CatalogScriptPath {
+    <#
+    .SYNOPSIS
+        Resolves a script path from catalog metadata and says whether it stays under the folder of this tool.
+    .DESCRIPTION
+        A rooted path, a path with an invalid character, a path that leaves -ToolRoot after resolution, and a path through a
+        link (a junction or a symbolic link) are not contained. Returns Path (the full path), IsContained and Reason.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$BasePath,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$RelativePath,
+        [string]$ToolRoot = $script:CcmToolRoot
+    )
+    $result = [pscustomobject]@{ Path = $null; IsContained = $false; Reason = '' }
+    if ([string]::IsNullOrWhiteSpace($RelativePath)) { $result.Reason = 'The script path is empty.'; return $result }
+    if (Test-CcmRootedPath -Path $RelativePath) { $result.Reason = 'The script path is not relative.'; return $result }
+    try {
+        $full = [IO.Path]::GetFullPath((Join-Path $BasePath $RelativePath))
+        $root = [IO.Path]::GetFullPath($ToolRoot).TrimEnd('\', '/')
+    } catch { $result.Reason = 'The script path is not valid.'; return $result }
+    if (-not $full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        $result.Reason = 'The script is not under the folder of this tool.'
+        return $result
+    }
+    $current = $full
+    while ($current.Length -gt $root.Length) {
+        if (Test-Path -LiteralPath $current) {
+            $attributes = (Get-Item -LiteralPath $current -Force).Attributes
+            if ($attributes -band [IO.FileAttributes]::ReparsePoint) { $result.Reason = 'The script path goes through a link.'; return $result }
+        }
+        $current = Split-Path -Path $current -Parent
+    }
+    $result.Path = $full
+    $result.IsContained = $true
+    return $result
+}
+
+function Test-CatalogScriptAllowed {
+    <#
+    .SYNOPSIS
+        Says whether a script may run: it exists, it is under the folder of this tool, and a pinned hash or a valid signature vouches for it.
+    .DESCRIPTION
+        Returns Allowed, Refusal (empty when allowed), Method ('Pinned hash' or 'Signature'), Detail (the signer, or the hash)
+        and Path. The check takes the full path of the script and reads the file at the time of the call: call it right before
+        the script starts.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$FullPath,
+        [string]$ToolRoot = $script:CcmToolRoot,
+        [hashtable]$PinnedHash
+    )
+    $result = [pscustomobject]@{ Allowed = $false; Refusal = ''; Method = ''; Detail = ''; Path = $FullPath }
+    if (-not $PSBoundParameters.ContainsKey('PinnedHash')) { $PinnedHash = Get-CcmPinnedScriptHash -ToolRoot $ToolRoot }
+    try {
+        $root = [IO.Path]::GetFullPath($ToolRoot).TrimEnd('\', '/')
+        $full = [IO.Path]::GetFullPath($FullPath)
+    } catch { $result.Refusal = 'Refused: the script path is not valid.'; return $result }
+    if (-not $full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        $result.Refusal = ('Refused: {0} is not under the folder of this tool.' -f $full)
+        return $result
+    }
+    $relative = $full.Substring($root.Length + 1)
+    $walk = Resolve-CatalogScriptPath -BasePath $root -RelativePath $relative -ToolRoot $root
+    if (-not $walk.IsContained) { $result.Refusal = ('Refused: {0} {1}' -f $full, $walk.Reason); return $result }
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $result.Refusal = ('Refused: the script {0} was not found.' -f $full); return $result }
+    $result.Path = $full
+
+    $key = $relative.Replace('\', '/')
+    $hash = Get-CcmScriptHash -Path $full
+    $pinned = $null
+    foreach ($k in @($PinnedHash.Keys)) { if ([string]$k -ieq $key) { $pinned = [string]$PinnedHash[$k] } }
+    if ($pinned -and ($pinned -ieq $hash)) {
+        $result.Allowed = $true; $result.Method = 'Pinned hash'; $result.Detail = $hash
+        return $result
+    }
+    $signature = $null
+    try { $signature = Get-AuthenticodeSignature -LiteralPath $full -ErrorAction Stop } catch { $null = $_ }
+    if ($signature -and [string]$signature.Status -eq 'Valid') {
+        $signer = if ($signature.SignerCertificate) { [string]$signature.SignerCertificate.Subject } else { 'unknown signer' }
+        $result.Allowed = $true; $result.Method = 'Signature'; $result.Detail = $signer
+        return $result
+    }
+    $why = if ($pinned) { 'its text differs from the pinned hash' } else { 'it has no pinned hash' }
+    $status = if ($signature) { [string]$signature.Status } else { 'unreadable' }
+    $result.Refusal = ('Refused: {0} is not vouched for ({1}, and the signature is {2}).' -f $full, $why, $status)
+    return $result
+}
+
+function ConvertTo-CcmProcessArgument {
+    # One argument for a command line, quoted by the rules of CommandLineToArgvW, so that the child reads it as one value.
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Value)
+    if ($Value -eq '') { return '""' }
+    if ($Value -notmatch '[\s"]') { return $Value }
+    $text = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
+    $text = [regex]::Replace($text, '(\\+)$', '$1$1')
+    return ('"' + $text + '"')
+}
+
+function Invoke-CcmScriptFile {
+    <#
+    .SYNOPSIS
+        Runs a script file in a child powershell.exe that cannot wait for input, with a time limit and a cap on the output.
+    .DESCRIPTION
+        The caller has already checked the script (Test-CatalogScriptAllowed). The child gets -NoProfile -NonInteractive and
+        a closed input stream, so a script that asks a question fails and does not wait. -ExecutionPolicy Bypass is used only
+        because the shipped scripts are unsigned and are vouched for by a pinned hash. Standard output and standard error are
+        read in blocks and cut into lines, in the order they come. At most -MaxLines lines are kept, and a line is cut at 4000
+        characters (the rest of the line is dropped as it is read, so a line without an end cannot fill the memory). The child
+        is stopped, by the handle of the process that this function started, when -TimeoutSeconds pass or when
+        -CancelState.Requested is set. The child process only is stopped: a process that the script started stays. Returns
+        ExitCode, Output, Success, TimedOut, Canceled and Truncated.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ScriptPath,
+        [string[]]$ArgumentList = @(),
+        [string]$PowerShellPath = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'),
+        [ValidateRange(1, 86400)][int]$TimeoutSeconds = 1800,
+        [ValidateRange(1, 100000)][int]$MaxLines = 2000,
+        [hashtable]$CancelState
+    )
+    $all = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $ScriptPath) + @($ArgumentList)
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = $PowerShellPath
+    $info.Arguments = (@($all | ForEach-Object { ConvertTo-CcmProcessArgument -Value ([string]$_) }) -join ' ')
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+
+    $lines = New-Object 'System.Collections.Generic.List[string]'
+    $limit = 4000
+    $truncated = $false
+    $timedOut = $false
+    $canceled = $false
+    $process = [System.Diagnostics.Process]::Start($info)
+    try {
+        $process.StandardInput.Close()
+        # One reader state for each stream: the open task, its buffer, the text of the line in progress, and whether the rest of a
+        # long line is being dropped.
+        $readers = @(
+            @{ Reader = $process.StandardOutput; Buffer = (New-Object char[] 4096); Pending = ''; Skip = $false; Open = $true; Task = $null }
+            @{ Reader = $process.StandardError;  Buffer = (New-Object char[] 4096); Pending = ''; Skip = $false; Open = $true; Task = $null }
+        )
+        foreach ($r in $readers) { $r.Task = $r.Reader.ReadAsync($r.Buffer, 0, $r.Buffer.Length) }
+        $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+        while ($readers | Where-Object { $_.Open }) {
+            $moved = $false
+            foreach ($r in $readers) {
+                if (-not $r.Open -or -not $r.Task.IsCompleted) { continue }
+                $moved = $true
+                $count = 0
+                try { $count = $r.Task.Result } catch { $count = 0 }
+                $done = @()
+                if ($count -le 0) {
+                    $r.Open = $false
+                    if ($r.Pending.Length -gt 0) { $done += $r.Pending; $r.Pending = '' }
+                } else {
+                    $text = [string]::new($r.Buffer, 0, $count)
+                    $pieces = $text.Split("`n")
+                    for ($i = 0; $i -lt $pieces.Count; $i++) {
+                        $piece = $pieces[$i]
+                        if (-not $r.Skip) {
+                            $r.Pending += $piece
+                            if ($r.Pending.Length -gt $limit) { $r.Pending = $r.Pending.Substring(0, $limit); $r.Skip = $true }
+                        }
+                        if ($i -lt $pieces.Count - 1) {
+                            $done += $r.Pending
+                            $r.Pending = ''
+                            $r.Skip = $false
+                        }
+                    }
+                    $r.Task = $r.Reader.ReadAsync($r.Buffer, 0, $r.Buffer.Length)
+                }
+                foreach ($line in $done) {
+                    if ($lines.Count -lt $MaxLines) { $lines.Add($line.TrimEnd("`r")) } else { $truncated = $true }
+                }
+            }
+            if ([DateTime]::UtcNow -ge $deadline) { $timedOut = $true; break }
+            if ($CancelState -and $CancelState['Requested']) { $canceled = $true; break }
+            if (-not $moved) { Start-Sleep -Milliseconds 25 }
+        }
+        if (-not $timedOut -and -not $canceled) {
+            # Both streams ended. A child that closed them and runs on is still held to the time limit and the cancel flag.
+            while (-not $process.WaitForExit(100)) {
+                if ([DateTime]::UtcNow -ge $deadline) { $timedOut = $true; break }
+                if ($CancelState -and $CancelState['Requested']) { $canceled = $true; break }
+            }
+        }
+        if ($timedOut -or $canceled) {
+            try { $process.Kill() } catch { $null = $_ }
+            [void]$process.WaitForExit(5000)
+        }
+        $exit = if ($process.HasExited) { [int]$process.ExitCode } else { -1 }
+    } finally {
+        $process.Dispose()
+    }
+    if ($timedOut) { $lines.Add(('The script did not end within {0} seconds and was stopped.' -f $TimeoutSeconds)) }
+    if ($canceled) { $lines.Add('The script was stopped on request.') }
+    if ($truncated) { $lines.Add(('The output was cut after {0} lines.' -f $MaxLines)) }
+    return [pscustomobject]@{
+        ExitCode  = $exit
+        Output    = $lines.ToArray()
+        Success   = ($exit -eq 0 -and -not $timedOut -and -not $canceled)
+        TimedOut  = $timedOut
+        Canceled  = $canceled
+        Truncated = $truncated
+    }
+}
+
 function Invoke-CatalogBuilder {
     <#
     .SYNOPSIS
         Runs a catalog builder in a separate powershell.exe and captures its output.
     .DESCRIPTION
-        Spawns the builder named by the entry's BuilderPath as a child powershell.exe
-        (-NoProfile -ExecutionPolicy Bypass -File) with arguments derived from Values,
-        so a builder crash cannot take down the app. stderr is merged into stdout.
-        Returns an object with ExitCode, Output (string[]), and Success ($ExitCode -eq 0).
-        Blocking by design -- the caller runs it on a background runspace. Under -WhatIf it runs
-        nothing and returns $null.
+        Checks the builder first (Test-CatalogScriptAllowed): it must stay under the folder of this tool and a pinned hash or
+        a valid signature must vouch for it. Then it starts the builder named by the entry's BuilderPath as a child
+        powershell.exe (Invoke-CcmScriptFile) with arguments derived from Values, so a builder crash cannot take down the app.
+        stderr is merged into stdout. Returns an object with ExitCode, Output (string[]), and Success ($ExitCode -eq 0).
+        Blocking by design -- the caller runs it on a background runspace. Under -WhatIf it runs nothing and returns $null.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory)]$Entry,
         [hashtable]$Values = @{},
-        [string]$PowerShellPath = 'powershell.exe'
+        [string]$PowerShellPath = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'),
+        [string]$ToolRoot = $script:CcmToolRoot,
+        [hashtable]$PinnedHash,
+        [int]$TimeoutSeconds = 1800,
+        [hashtable]$CancelState
     )
     if (-not $Entry.BuilderPath) { throw 'Catalog entry has no BuilderPath.' }
     if (-not (Test-Path -LiteralPath $Entry.BuilderPath)) {
         throw "Builder script not found: $($Entry.BuilderPath)"
     }
+    $allowedArgs = @{ FullPath = [string]$Entry.BuilderPath; ToolRoot = $ToolRoot }
+    if ($PSBoundParameters.ContainsKey('PinnedHash')) { $allowedArgs.PinnedHash = $PinnedHash }
+    $check = Test-CatalogScriptAllowed @allowedArgs
+    if (-not $check.Allowed) { throw $check.Refusal }
 
     $builderArgs = Get-CatalogBuilderArgumentList -Entry $Entry -Values $Values
-    if (-not $PSCmdlet.ShouldProcess($Entry.BuilderPath, 'Run catalog builder')) { return $null }
-    Write-Log ("Invoke-CatalogBuilder: {0} {1}" -f $Entry.BuilderPath, ($builderArgs -join ' '))
+    if (-not $PSCmdlet.ShouldProcess($check.Path, 'Run catalog builder')) { return $null }
+    Write-Log ("Invoke-CatalogBuilder: {0} ({1}) {2}" -f $check.Path, $check.Method, ($builderArgs -join ' '))
 
-    $global:LASTEXITCODE = 0
-    $output = & $PowerShellPath -NoProfile -ExecutionPolicy Bypass -File $Entry.BuilderPath @builderArgs 2>&1 |
-        ForEach-Object { [string]$_ }
-    $exit = [int]$global:LASTEXITCODE
+    return Invoke-CcmScriptFile -ScriptPath $check.Path -ArgumentList $builderArgs -PowerShellPath $PowerShellPath -TimeoutSeconds $TimeoutSeconds -CancelState $CancelState
+}
 
-    return [pscustomobject]@{
-        ExitCode = $exit
-        Output   = @($output)
-        Success  = ($exit -eq 0)
-    }
+function Get-CatalogCreatorCheck {
+    <#
+    .SYNOPSIS
+        Resolves and checks the creator script of a dependency: path, containment and trust, without running it.
+    .DESCRIPTION
+        Returns Allowed, Refusal, Path, Method and Detail (see Test-CatalogScriptAllowed).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]$Dependency,
+        [Parameter(Mandatory)][string]$EntryPath,
+        [string]$ToolRoot = $script:CcmToolRoot,
+        [hashtable]$PinnedHash
+    )
+    $none = [pscustomobject]@{ Allowed = $false; Refusal = ''; Method = ''; Detail = ''; Path = $null }
+    if (-not $Dependency.CreatedBy) { $none.Refusal = 'The dependency has no creator script.'; return $none }
+    $resolved = Resolve-CatalogScriptPath -BasePath $EntryPath -RelativePath ([string]$Dependency.CreatedBy) -ToolRoot $ToolRoot
+    if (-not $resolved.IsContained) { $none.Refusal = ('Refused: the creator script path of the dependency is not allowed. {0}' -f $resolved.Reason); return $none }
+    $allowedArgs = @{ FullPath = $resolved.Path; ToolRoot = $ToolRoot }
+    if ($PSBoundParameters.ContainsKey('PinnedHash')) { $allowedArgs.PinnedHash = $PinnedHash }
+    return Test-CatalogScriptAllowed @allowedArgs
+}
+
+function Invoke-CatalogCreator {
+    <#
+    .SYNOPSIS
+        Runs the creator script of a dependency in a separate powershell.exe, after the same checks as a builder.
+    .DESCRIPTION
+        Returns ExitCode, Output, Success, TimedOut, Canceled and Truncated (see Invoke-CcmScriptFile). Throws the refusal text
+        when the script is not allowed. Under -WhatIf it runs nothing and returns $null.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)]$Dependency,
+        [Parameter(Mandatory)][string]$EntryPath,
+        [Parameter(Mandatory)][string]$SiteCode,
+        [Parameter(Mandatory)][string]$SiteServer,
+        [string]$PowerShellPath = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'),
+        [string]$ToolRoot = $script:CcmToolRoot,
+        [hashtable]$PinnedHash,
+        [int]$TimeoutSeconds = 1800,
+        [hashtable]$CancelState
+    )
+    $checkArgs = @{ Dependency = $Dependency; EntryPath = $EntryPath; ToolRoot = $ToolRoot }
+    if ($PSBoundParameters.ContainsKey('PinnedHash')) { $checkArgs.PinnedHash = $PinnedHash }
+    $check = Get-CatalogCreatorCheck @checkArgs
+    if (-not $check.Allowed) { throw $check.Refusal }
+    if (-not $PSCmdlet.ShouldProcess($check.Path, 'Run creator script')) { return $null }
+    Write-Log ("Invoke-CatalogCreator: {0} ({1})" -f $check.Path, $check.Method)
+    return Invoke-CcmScriptFile -ScriptPath $check.Path -ArgumentList @('-SiteCode', $SiteCode, '-SiteServer', $SiteServer) -PowerShellPath $PowerShellPath -TimeoutSeconds $TimeoutSeconds -CancelState $CancelState
 }
 
 function Test-CatalogDependency {
@@ -1351,13 +1689,15 @@ function Test-CatalogDependency {
     .DESCRIPTION
         For a Collection dependency, queries Get-CMDeviceCollection -Name. Resolves the
         optional CreatedBy builder path relative to the entry folder (it may climb out
-        of the catalog tree) and reports whether that creator script is present. Requires
+        of the catalog tree but never out of the folder of this tool) and reports whether that
+        creator script is present and allowed. Requires
         an active CM connection for the existence check; returns Exists = $false (and logs)
         if the query cannot run.
     #>
     param(
         [Parameter(Mandatory)]$Dependency,
-        [Parameter(Mandatory)][string]$EntryPath
+        [Parameter(Mandatory)][string]$EntryPath,
+        [string]$ToolRoot = $script:CcmToolRoot
     )
     $name = [string]$Dependency.Name
     $exists = $false
@@ -1372,18 +1712,120 @@ function Test-CatalogDependency {
     }
 
     $creatorPath = $null
+    $creatorRefusal = ''
     if ($Dependency.CreatedBy) {
-        $creatorPath = [System.IO.Path]::GetFullPath((Join-Path $EntryPath ([string]$Dependency.CreatedBy)))
+        $resolved = Resolve-CatalogScriptPath -BasePath $EntryPath -RelativePath ([string]$Dependency.CreatedBy) -ToolRoot $ToolRoot
+        if ($resolved.IsContained) { $creatorPath = $resolved.Path } else { $creatorRefusal = $resolved.Reason }
     }
 
     return [pscustomobject]@{
-        Name        = $name
-        Type        = [string]$Dependency.Type
-        Exists      = $exists
-        CreatedBy   = [string]$Dependency.CreatedBy
-        CreatorPath = $creatorPath
-        CanCreate   = [bool]($creatorPath -and (Test-Path -LiteralPath $creatorPath))
+        Name           = $name
+        Type           = [string]$Dependency.Type
+        Exists         = $exists
+        CreatedBy      = [string]$Dependency.CreatedBy
+        CreatorPath    = $creatorPath
+        CreatorRefusal = $creatorRefusal
+        CanCreate      = [bool]($creatorPath -and (Test-Path -LiteralPath $creatorPath))
     }
+}
+
+function Get-CatalogDeployTargetName {
+    <#
+    .SYNOPSIS
+        Returns the names of the collections that a catalog deploy targets: the non-empty values of the parameters whose name has "Collection".
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][hashtable]$Values)
+    # A run that skips the deploy uses no collection.
+    if ($Values.ContainsKey('SkipDeploy') -and (($Values['SkipDeploy'] -is [bool] -and $Values['SkipDeploy']) -or [string]$Values['SkipDeploy'] -in 'True', '1')) { return [string[]]@() }
+    $names = foreach ($k in $Values.Keys) {
+        if ([string]$k -match 'Collection' -and $Values[$k] -isnot [bool] -and -not [string]::IsNullOrWhiteSpace([string]$Values[$k])) { ([string]$Values[$k]).Trim() }
+    }
+    return [string[]]@($names | Where-Object { $_ } | Select-Object -Unique)
+}
+
+function Get-DeployCollectionInfo {
+    <#
+    .SYNOPSIS
+        Looks up one device collection by name on the site and returns its id and member count.
+    .DESCRIPTION
+        One bulk query of plain columns. Returns Name, Found, Ambiguous (more than one collection has the name), CollectionID,
+        MemberCount, IsBuiltIn (the id starts with SMS) and IsAllSystems (SMS00001). A query that fails throws.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Name)
+    $safe = $Name.Replace('\', '\\').Replace("'", "''")
+    $rows = @(Invoke-CMWmiQuery -Query ("SELECT CollectionID, Name, MemberCount FROM SMS_Collection WHERE CollectionType = 2 AND Name = '{0}'" -f $safe) -Option Fast -ErrorAction Stop)
+    $first = $rows | Select-Object -First 1
+    return [pscustomobject]@{
+        Name         = $Name
+        Found        = [bool]$first
+        Ambiguous    = ($rows.Count -gt 1)
+        CollectionID = if ($first) { [string]$first.CollectionID } else { '' }
+        MemberCount  = if ($first) { [int]$first.MemberCount } else { 0 }
+        IsBuiltIn    = [bool]($first -and ([string]$first.CollectionID) -like 'SMS*')
+        IsAllSystems = [bool]($first -and [string]$first.CollectionID -eq 'SMS00001')
+    }
+}
+
+function Get-CatalogDeployGuard {
+    <#
+    .SYNOPSIS
+        Decides what a deploy to the target collections needs before it may start.
+    .DESCRIPTION
+        A target that is missing or that has an ambiguous name is refused (Refusal is not empty). A deploy that remediates
+        (-Remediate) also needs a second confirm (ExtraConfirm) when a target is All Systems, another built-in collection,
+        or has more members than -LargeMemberCount, or has no known member count (MemberCount below 0). Warnings holds one sentence for each reason. A detect-only deploy
+        needs no second confirm. Each Target has Name, Found, Ambiguous, CollectionID, MemberCount, IsBuiltIn and IsAllSystems.
+    #>
+    [CmdletBinding()]
+    param(
+        [object[]]$Target = @(),
+        [bool]$Remediate,
+        [ValidateRange(1, 10000000)][int]$LargeMemberCount = 500
+    )
+    $refusals = [System.Collections.Generic.List[string]]::new()
+    $warnings = [System.Collections.Generic.List[string]]::new()
+    foreach ($t in @($Target)) {
+        if (-not $t.Found) { $refusals.Add(("Collection '{0}' was not found on the site." -f $t.Name)); continue }
+        if ($t.Ambiguous) { $refusals.Add(("Collection name '{0}' matches more than one collection. Rename one of them first." -f $t.Name)); continue }
+        if (-not $Remediate) { continue }
+        if ([int]$t.MemberCount -lt 0) { $warnings.Add(("'{0}': the member count is not known." -f $t.Name)); continue }
+        if ($t.IsAllSystems) { $warnings.Add(("'{0}' is All Systems ({1}, {2} members). Every client gets the change." -f $t.Name, $t.CollectionID, $t.MemberCount)) }
+        elseif ($t.IsBuiltIn) { $warnings.Add(("'{0}' is a built-in collection ({1}, {2} members)." -f $t.Name, $t.CollectionID, $t.MemberCount)) }
+        if (-not $t.IsBuiltIn -and [int]$t.MemberCount -gt $LargeMemberCount) {
+            $warnings.Add(("'{0}' has {1} members. The limit for one confirm is {2}." -f $t.Name, $t.MemberCount, $LargeMemberCount))
+        }
+    }
+    return [pscustomobject]@{
+        Refusal      = ($refusals -join ' ')
+        ExtraConfirm = ($warnings.Count -gt 0)
+        Warnings     = [string[]]$warnings
+    }
+}
+
+function Test-CatalogProduceConflict {
+    <#
+    .SYNOPSIS
+        Returns the names of the configuration items and baselines of an entry that already exist on the site.
+    .DESCRIPTION
+        A builder creates its items with no check for the name. A second run leaves two items with one name, and the builder
+        then reads an array where it expects one id. Returns one text per existing object. A query that fails throws.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)]$Entry)
+    $found = [System.Collections.Generic.List[string]]::new()
+    if ($Entry.Produces) {
+        foreach ($n in @($Entry.Produces.ConfigurationItems)) {
+            if ($n -and @(Get-CMConfigurationItem -Name ([string]$n) -Fast -ErrorAction Stop).Count) { $found.Add(("Configuration Item '{0}'" -f $n)) }
+        }
+        foreach ($n in @($Entry.Produces.ConfigurationBaselines)) {
+            if ($n -and @(Get-CMBaseline -Name ([string]$n) -Fast -ErrorAction Stop).Count) { $found.Add(("Configuration Baseline '{0}'" -f $n)) }
+        }
+    }
+    return [string[]]$found
 }
 
 function Get-DriftTaggedDescription {

@@ -42,7 +42,7 @@
             @{ Name = 'ServerCollectionName'; Type = 'String'; Required = $false; Default = $null;  Description = 'Deploy the server baseline (DODownloadMode = 99) to this collection daily.' }
             @{ Name = 'ClientDownloadMode';   Type = 'String'; Required = $false; Default = '0';    Description = 'Expected DODownloadMode for clients. One of 0,1,2,3,99.' }
             @{ Name = 'ServerDownloadMode';   Type = 'String'; Required = $false; Default = '99';   Description = 'Expected DODownloadMode for servers. One of 0,1,2,3,99.' }
-            @{ Name = 'DetectOnly';           Type = 'Switch'; Required = $false; Default = $false; Description = 'Create / deploy without remediation (audit mode).' }
+            @{ Name = 'DetectOnly';           Type = 'Switch'; Required = $false; Default = $true;  Description = 'Create / deploy without remediation (audit mode).' }
         )
     }
 

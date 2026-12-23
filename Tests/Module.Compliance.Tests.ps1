@@ -181,7 +181,8 @@ Describe 'Invoke-CatalogBuilder' {
         Set-Content -LiteralPath $script -Value ('param($SiteCode)' + "`r`n" + '"site=$SiteCode"' + "`r`n" + "exit $Code")
         $entry = [PSCustomObject]@{ BuilderPath = $script; Builder = [PSCustomObject]@{ Parameters = @([PSCustomObject]@{ Name = 'SiteCode'; Type = 'String' }) } }
         $pwsh = (Get-Process -Id $PID).Path
-        $r = Invoke-CatalogBuilder -Entry $entry -Values @{ SiteCode = 'MCM' } -PowerShellPath $pwsh
+        $pin = @{ ("b$Code.ps1") = (Get-CcmScriptHash -Path $script) }
+        $r = Invoke-CatalogBuilder -Entry $entry -Values @{ SiteCode = 'MCM' } -PowerShellPath $pwsh -ToolRoot $TestDrive -PinnedHash $pin
         $r.ExitCode | Should -Be $Code
         $r.Success | Should -Be $Ok
         ($r.Output -join '|') | Should -Match 'site=MCM'
@@ -218,7 +219,7 @@ Describe 'Test-CatalogDependency' {
         New-Item -ItemType Directory -Path (Join-Path $TestDrive 'cat\entry') -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $TestDrive 'cat\New-Coll.ps1') -Value 'x'
         Mock Get-CMDeviceCollection { } -ModuleName CCMCommon
-        $r = Test-CatalogDependency -Dependency ([PSCustomObject]@{ Type = 'Collection'; Name = 'n'; CreatedBy = '..\New-Coll.ps1' }) -EntryPath (Join-Path $TestDrive 'cat\entry')
+        $r = Test-CatalogDependency -Dependency ([PSCustomObject]@{ Type = 'Collection'; Name = 'n'; CreatedBy = '..\New-Coll.ps1' }) -EntryPath (Join-Path $TestDrive 'cat\entry') -ToolRoot $TestDrive
         $r.CanCreate | Should -BeTrue
         $r.CreatorPath | Should -Be (Join-Path $TestDrive 'cat\New-Coll.ps1')
     }
