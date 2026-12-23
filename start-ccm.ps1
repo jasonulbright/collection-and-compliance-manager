@@ -100,6 +100,8 @@ function Get-CmPreferences {
         LoadTimeoutSeconds = 180
         # Empty means the Catalog folder beside the script. No default path is stored.
         CatalogPath = ''
+        # A deploy that remediates to a collection with more members than this needs a second confirm.
+        LargeCollectionMembers = 500
     } -Site $site -SiteKeys @('SiteCode', 'SMSProvider')
     # A path that an older version saved as the default (the Catalog folder of the install) is stale: it counts as empty.
     $settings.CatalogPath = ConvertTo-CcmCatalogPref -Value ([string]$settings.CatalogPath) -ToolRoot $PSScriptRoot -OnRead
@@ -1661,7 +1663,8 @@ function Show-CatalogDeployDialog {
 
         if ([string]$p.Type -eq 'Switch') {
             $ctl = New-Object System.Windows.Controls.CheckBox
-            $ctl.IsChecked = [bool]$p.Default
+            # Detect is the default mode: a catalog entry cannot start a deploy in the remediating mode (the user clears the box).
+            $ctl.IsChecked = if ($pname -eq 'DetectOnly') { $true } else { [bool]$p.Default }
             $ctl.VerticalAlignment = 'Center'
         } else {
             $ctl = New-Object System.Windows.Controls.TextBox
@@ -1699,9 +1702,10 @@ function Show-CatalogDeployDialog {
             $rp = New-Object System.Windows.Controls.DockPanel
             $rp.Margin = [System.Windows.Thickness]::new(0, 2, 0, 2)
             $canCreate = $false
+            $notAllowed = $false
             if ($d.CreatedBy) {
-                $cp = [System.IO.Path]::GetFullPath((Join-Path $Entry.EntryPath ([string]$d.CreatedBy)))
-                $canCreate = Test-Path -LiteralPath $cp
+                $cr = Resolve-CatalogScriptPath -BasePath $Entry.EntryPath -RelativePath ([string]$d.CreatedBy) -ToolRoot $PSScriptRoot
+                if ($cr.IsContained) { $canCreate = Test-Path -LiteralPath $cr.Path } else { $notAllowed = $true }
             }
             if ($canCreate) {
                 $btnC = New-Object System.Windows.Controls.Button
@@ -1719,7 +1723,7 @@ function Show-CatalogDeployDialog {
                 [void]$rp.Children.Add($btnC)
             }
             $tl = New-Object System.Windows.Controls.TextBlock
-            $note = if ($canCreate) { ' (creator available)' } elseif ($d.CreatedBy) { ' (creator missing)' } else { '' }
+            $note = if ($canCreate) { ' (creator available)' } elseif ($notAllowed) { ' (creator not allowed)' } elseif ($d.CreatedBy) { ' (creator missing)' } else { '' }
             $tl.Text = ('{0}: {1}{2}' -f $d.Type, $d.Name, $note)
             $tl.FontSize = 12; $tl.VerticalAlignment = 'Center'; $tl.TextTrimming = 'CharacterEllipsis'
             [void]$rp.Children.Add($tl)
@@ -1755,19 +1759,30 @@ function Show-CatalogDeployDialog {
     if ([bool]$dlg.ShowDialog()) { return $global:__ccmDeployValues } else { return $null }
 }
 
+function Get-CreateDependencyMessage {
+    # The question before a creator script runs. It names the script, what vouches for it, and the site that it writes to.
+    param([Parameter(Mandatory)]$Dependency, [Parameter(Mandatory)]$Check, [string]$SiteCode, [string]$SMSProvider)
+    $vouch = if ($Check.Method -eq 'Signature') { 'Signed by {0}' -f $Check.Detail } else { 'Pinned hash {0}' -f ([string]$Check.Detail).Substring(0, [Math]::Min(16, ([string]$Check.Detail).Length)) }
+    return ("Run the creator script for the dependency '{0}'?`r`n`r`nScript: {1}`r`nChecked: {2}`r`nSite: {3} on {4}`r`n`r`nThe script runs with your rights and creates the collection on the site." -f `
+        $Dependency.Name, $Check.Path, $vouch, $SiteCode, $SMSProvider)
+}
+
 function Invoke-CreateDependency {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification='Posts a one-shot dependency-builder run to the bg runspace.')]
     param($Dependency, [Parameter(Mandatory)][string]$EntryPath)
 
-    $creator = if ($Dependency.CreatedBy) { [System.IO.Path]::GetFullPath((Join-Path $EntryPath ([string]$Dependency.CreatedBy))) } else { $null }
-    if (-not $creator -or -not (Test-Path -LiteralPath $creator)) {
-        Add-LogLine ('Create dependency: no creator script for {0}.' -f $Dependency.Name)
+    $check = Get-CatalogCreatorCheck -Dependency $Dependency -EntryPath $EntryPath -ToolRoot $PSScriptRoot
+    if (-not $check.Allowed) {
+        Add-LogLine ('Create dependency: {0}' -f $check.Refusal)
+        Set-StatusText 'Create refused. See the log.'
         return
     }
     if (-not $global:Prefs.SiteCode -or -not $global:Prefs.SMSProvider) {
         Add-LogLine 'Create dependency: set Site Code and SMS Provider in Options first.'
         return
     }
+    $creator = $check.Path
+    if (-not (Show-ConfirmDialog -Title 'Confirm Create' -Message (Get-CreateDependencyMessage -Dependency $Dependency -Check $check -SiteCode ([string]$global:Prefs.SiteCode) -SMSProvider ([string]$global:Prefs.SMSProvider)) -Owner $window)) { return }
 
     if (Test-BgBusy) { return }
     Initialize-BgRunspace
@@ -1778,15 +1793,13 @@ function Invoke-CreateDependency {
     $ps = [powershell]::Create()
     $ps.Runspace = $script:BgRunspace
     [void]$ps.AddScript({
-        param($Creator, $SiteCode, $SiteServer, $State)
+        param($Dependency, $EntryPath, $ToolRoot, $SiteCode, $SiteServer, $State)
         try {
-            $global:LASTEXITCODE = 0
-            $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Creator -SiteCode $SiteCode -SiteServer $SiteServer 2>&1 |
-                ForEach-Object { [string]$_ }
-            $State.Output = @($out)
-            $State.ExitCode = [int]$global:LASTEXITCODE
+            $run = Invoke-CatalogCreator -Dependency $Dependency -EntryPath $EntryPath -ToolRoot $ToolRoot -SiteCode $SiteCode -SiteServer $SiteServer
+            $State.Output = @($run.Output)
+            $State.ExitCode = [int]$run.ExitCode
         } catch { Write-Log ('Create dependency failed: {0}' -f $_.Exception.Message) -Level ERROR -Quiet; $State.ErrorMsg = 'See the log file.' } finally { $State.Done = $true }
-    }).AddArgument($creator).AddArgument([string]$global:Prefs.SiteCode).AddArgument([string]$global:Prefs.SMSProvider).AddArgument($state)
+    }).AddArgument($Dependency).AddArgument($EntryPath).AddArgument([string]$PSScriptRoot).AddArgument([string]$global:Prefs.SiteCode).AddArgument([string]$global:Prefs.SMSProvider).AddArgument($state)
     $handle = $ps.BeginInvoke()
     $script:SiteWriteHandles.Add($handle)
 
@@ -1844,7 +1857,7 @@ function Invoke-CatalogDeploy {
     Add-LogLine ('Deploying {0} ({1}@{2})...' -f $Entry.DisplayName, $Entry.Id, $ver)
     Set-StatusText ('Deploying {0}...' -f $Entry.Id)
 
-    $state = [hashtable]::Synchronized(@{ Done = $false; Output = @(); ExitCode = $null; Success = $false; Tags = @(); Missing = @(); ErrorMsg = $null })
+    $state = [hashtable]::Synchronized(@{ Done = $false; Output = @(); ExitCode = $null; Success = $false; Tags = @(); Missing = @(); Conflicts = @(); ErrorMsg = $null })
     $ps = [powershell]::Create()
     $ps.Runspace = $script:BgRunspace
     [void]$ps.AddScript({
@@ -1856,6 +1869,10 @@ function Invoke-CatalogDeploy {
                 if (-not $r.Exists) { $missing += $r }
             }
             if ($missing.Count) { $State.Missing = @($missing); return }
+
+            # A builder creates its items without a check for the name: stop when an item of this entry already exists.
+            $conflicts = @(Test-CatalogProduceConflict -Entry $Entry)
+            if ($conflicts.Count) { $State.Conflicts = $conflicts; return }
 
             $build = Invoke-CatalogBuilder -Entry $Entry -Values $Values
             $State.Output   = @($build.Output)
@@ -1893,6 +1910,11 @@ function Invoke-CatalogDeploy {
                 Add-LogLine ('  - {0} [{1}]{2}' -f $m.Name, $m.Type, $hint)
             }
             Set-StatusText 'Deploy blocked: missing dependencies.'
+        } elseif (@($st.Conflicts).Count) {
+            Add-LogLine ('Deploy blocked: {0} already exist(s) on the site:' -f @($st.Conflicts).Count)
+            foreach ($c in @($st.Conflicts)) { Add-LogLine ('  - {0}' -f $c) }
+            Add-LogLine 'Nothing was changed. Remove the items or use the Live CI/CB view for the existing baseline.'
+            Set-StatusText 'Deploy blocked: the items exist.'
         } else {
             foreach ($line in @($st.Output)) { Add-LogLine $line }
             if ($st.Success) {
@@ -1913,16 +1935,47 @@ function Invoke-CatalogDeploy {
 }
 
 function Get-CatalogDeployMessage {
-    # The question before a deploy. It names the site and the SMS Provider that the builder writes to.
-    param([Parameter(Mandatory)]$Entry, [Parameter(Mandatory)][hashtable]$Values)
-    $mode = if ([bool]$Values['DetectOnly']) { 'Detect only (no remediation)' } else { 'Detect + Remediate' }
+    # The question before a deploy. It names the site and the SMS Provider that the builder writes to. With -Target (the
+    # collections read from the site) it also shows the id and the member count of each target. With -Check (the result of
+    # Test-CatalogScriptAllowed) it names the builder script and what vouches for it.
+    param([Parameter(Mandatory)]$Entry, [Parameter(Mandatory)][hashtable]$Values, [object[]]$Target, $Check)
+    $mode = if ([bool]$Values['DetectOnly']) { 'Detect only (no remediation)' } else { 'Detect + Remediate (changes the settings on every member)' }
     $targets = @()
-    foreach ($k in $Values.Keys) { if ($k -match 'Collection' -and [string]$Values[$k]) { $targets += [string]$Values[$k] } }
+    if ($PSBoundParameters.ContainsKey('Target')) {
+        foreach ($t in @($Target)) {
+            if ($t.Found) { $targets += ('{0} ({1}, {2} members)' -f $t.Name, $t.CollectionID, $t.MemberCount) } else { $targets += [string]$t.Name }
+        }
+    } else {
+        foreach ($k in $Values.Keys) { if ($k -match 'Collection' -and [string]$Values[$k]) { $targets += [string]$Values[$k] } }
+    }
     $cis = (@($Entry.Produces.ConfigurationItems) -join "`r`n  ")
     $cbs = (@($Entry.Produces.ConfigurationBaselines) -join "`r`n  ")
     $msg = ("Deploy '{0}' to site {5} on {6}?`r`n`r`nConfiguration Items:`r`n  {1}`r`n`r`nConfiguration Baselines:`r`n  {2}`r`n`r`nMode: {3}`r`nTarget collection(s): {4}" -f `
         $Entry.DisplayName, $cis, $cbs, $mode, $(if ($targets.Count) { $targets -join ', ' } else { '(none specified)' }), [string]$Values['SiteCode'], [string]$Values['SiteServer'])
+    if ($Check) {
+        $vouch = if ($Check.Method -eq 'Signature') { 'Signed by {0}' -f $Check.Detail } else { 'Pinned hash {0}' -f ([string]$Check.Detail).Substring(0, [Math]::Min(16, ([string]$Check.Detail).Length)) }
+        $msg += ("`r`n`r`nBuilder script: {0}`r`nChecked: {1}" -f $Check.Path, $vouch)
+    }
     return $msg
+}
+
+function Get-CatalogDeployTarget {
+    # The collections that a deploy targets, read from the site (id and member count). Throws when the read fails.
+    param([Parameter(Mandatory)][hashtable]$Values)
+    $names = @(Get-CatalogDeployTargetName -Values $Values)
+    if (-not $names.Count) { return @() }
+    $found = Invoke-SiteAction -ReadOnly -Title 'Check Collection' -Message 'Reading the target collection from the site...' -ArgumentList ($names -join [string][char]31) -ScriptBlock {
+        param($State, $NameText)
+        $State['Result'] = @($NameText.Split([char]31) | ForEach-Object { Get-DeployCollectionInfo -Name $_ })
+    }
+    return @($found)
+}
+
+function Get-CatalogDeployLimit {
+    # The member count above which a remediating deploy needs a second confirm. A missing or invalid value gives the default.
+    $limit = 0
+    if (-not [int]::TryParse([string]$global:Prefs.LargeCollectionMembers, [ref]$limit) -or $limit -lt 1) { return 500 }
+    return $limit
 }
 
 $btnCatDeploy.Add_Click({
@@ -1933,16 +1986,45 @@ $btnCatDeploy.Add_Click({
     $entry = Get-CatalogEntry -CatalogPath $catalogRoot -Id ([string]$row.Id)
     if (-not $entry) { Add-LogLine ('Deploy: entry {0} not found on disk.' -f $row.Id); return }
     $entry = Add-CatalogDisplayFields -Entry $entry
-    if (-not $entry.IsValid) { Add-LogLine ('Deploy: {0} has schema issues; not deployable.' -f $entry.Id); return }
+    if (-not $entry.IsValid) {
+        Add-LogLine ('Deploy: {0} has schema issues; not deployable.' -f $entry.Id)
+        foreach ($e in @($entry.ValidationErrors)) { Add-LogLine ('  - {0}' -f $e) }
+        return
+    }
+
+    # The builder runs with your rights: it must stay under the folder of this tool and a pinned hash or a signature must vouch for it.
+    $builderCheck = Test-CatalogScriptAllowed -FullPath ([string]$entry.BuilderPath) -ToolRoot $PSScriptRoot
+    if (-not $builderCheck.Allowed) {
+        Add-LogLine ('Deploy: {0}' -f $builderCheck.Refusal)
+        Add-LogLine 'Nothing was changed.'
+        Set-StatusText 'Deploy refused. See the log.'
+        return
+    }
 
     $values = Show-CatalogDeployDialog -Entry $entry
     if (-not $values) { return }
 
-    $msg = Get-CatalogDeployMessage -Entry $entry -Values $values
-
-    if (Show-ConfirmDialog -Title 'Confirm Deploy' -Message $msg -Owner $window) {
-        Invoke-CatalogDeploy -Entry $entry -Values $values
+    try { $targets = @(Get-CatalogDeployTarget -Values $values) }
+    catch [System.OperationCanceledException] { return }
+    catch {
+        Write-Log ('Deploy: the target collection could not be read: {0}' -f $_.Exception.Message) -Level ERROR -Quiet
+        Add-LogLine 'Deploy: the target collection could not be read. Nothing was changed. See the log file.'
+        return
     }
+    $guard = Get-CatalogDeployGuard -Target $targets -Remediate (-not [bool]$values['DetectOnly']) -LargeMemberCount (Get-CatalogDeployLimit)
+    if ($guard.Refusal) {
+        Add-LogLine ('Deploy refused: {0} Nothing was changed.' -f $guard.Refusal)
+        Set-StatusText 'Deploy refused. See the log.'
+        return
+    }
+
+    $msg = Get-CatalogDeployMessage -Entry $entry -Values $values -Target $targets -Check $builderCheck
+    if (-not (Show-ConfirmDialog -Title 'Confirm Deploy' -Message $msg -Owner $window)) { return }
+    if ($guard.ExtraConfirm) {
+        $extra = "This deploy remediates: it changes the settings on the members of the collection.`r`n`r`n{0}`r`n`r`nContinue with remediation?" -f ($guard.Warnings -join "`r`n")
+        if (-not (Show-ConfirmDialog -Title 'Confirm Remediation' -Message $extra -Owner $window)) { return }
+    }
+    Invoke-CatalogDeploy -Entry $entry -Values $values
 })
 
 # =============================================================================
@@ -2250,12 +2332,33 @@ function Invoke-LiveDeploymentBulk {
         'Redeploy'           { 're-create' }
         'Reassign'           { 'reassign' }
     }
-    $collList = (@($deps) | ForEach-Object { '  - ' + $_.CollectionName }) -join "`r`n"
+    # With remediation on, a deployment changes the settings on every member: show the member count of each collection.
+    $known = @{}
+    foreach ($c in @($script:Collections)) { if ($c -and $c.Name) { $known[[string]$c.Name] = $c } }
+    $targets = @()
+    if ($Action -eq 'EnableRemediation') {
+        $targets = @(@($deps) | ForEach-Object {
+                $c = $known[[string]$_.CollectionName]
+                if ($c) { [pscustomobject]@{ Name = [string]$_.CollectionName; Found = $true; Ambiguous = $false; CollectionID = [string]$c.CollectionID; MemberCount = [int]$c.MemberCount; IsBuiltIn = [bool]($c.CollectionID -like 'SMS*'); IsAllSystems = ([string]$c.CollectionID -eq 'SMS00001') } }
+                else { [pscustomobject]@{ Name = [string]$_.CollectionName; Found = $true; Ambiguous = $false; CollectionID = '?'; MemberCount = 0; IsBuiltIn = $false; IsAllSystems = $false } }
+            })
+    }
+    $collList = (@($deps) | ForEach-Object {
+            $c = $known[[string]$_.CollectionName]
+            if ($Action -eq 'EnableRemediation' -and $c) { '  - {0} ({1} members)' -f $_.CollectionName, $c.MemberCount } else { '  - ' + $_.CollectionName }
+        }) -join "`r`n"
     $msg = ("About to {0} {1} deployment(s) of baseline '{2}':`r`n{3}" -f $verb, @($deps).Count, $bn, $collList)
     if ($Action -eq 'Reassign') { $msg += ("`r`n`r`nNew collection: {0}  (created detect-only)" -f $newColl) }
     if ($Action -eq 'Redeploy') { $msg += "`r`n`r`nEach is removed and re-created as detect-only." }
 
     if (-not (Show-ConfirmDialog -Title 'Confirm Action' -Message $msg -Owner $window)) { return }
+    if ($Action -eq 'EnableRemediation') {
+        $guard = Get-CatalogDeployGuard -Target $targets -Remediate $true -LargeMemberCount (Get-CatalogDeployLimit)
+        if ($guard.ExtraConfirm) {
+            $extra = "Remediation changes the settings on the members of the collection.`r`n`r`n{0}`r`n`r`nContinue with remediation?" -f ($guard.Warnings -join "`r`n")
+            if (-not (Show-ConfirmDialog -Title 'Confirm Remediation' -Message $extra -Owner $window)) { return }
+        }
+    }
     Invoke-LiveDeploymentAction -Action $Action -Deployments $deps -NewCollectionName $newColl
 }
 
