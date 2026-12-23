@@ -528,6 +528,38 @@ Describe 'Row exports' {
         @(Import-Csv -LiteralPath $p).Count | Should -Be 2
     }
 
+    It 'puts a quote before a text cell that starts like a formula and keeps number text, in both CSV exports' {
+        $formulaRows = @('=cmd', '@SUM(A1)', '+1+1', '-5', 'plain') | ForEach-Object { [PSCustomObject]@{ V = $_ } }
+        $p1 = Join-Path $TestDrive 'formula1.csv'; $p2 = Join-Path $TestDrive 'formula2.csv'
+        Export-CollectionCsv -Row $formulaRows -OutputPath $p1
+        [void](Export-ComplianceReport -Rows $formulaRows -Path $p2)
+        foreach ($p in $p1, $p2) { (@((Import-Csv -LiteralPath $p).V) -join '|') | Should -Be "'=cmd|'@SUM(A1)|'+1+1|-5|plain" }
+    }
+
+    It 'keeps a number a number and writes a null as an empty cell' {
+        $p = Join-Path $TestDrive 'types.csv'
+        Export-CollectionCsv -Row $script:rows -OutputPath $p
+        $back = @(Import-Csv -LiteralPath $p)
+        $back[0].Count | Should -Be '3'
+        $back[1].Note | Should -Be ''
+    }
+
+    It 'writes both CSV exports with a UTF-8 byte order mark' {
+        $p1 = Join-Path $TestDrive 'bom1.csv'; $p2 = Join-Path $TestDrive 'bom2.csv'
+        Export-CollectionCsv -Row $script:rows -OutputPath $p1
+        [void](Export-ComplianceReport -Rows $script:rows -Path $p2)
+        foreach ($p in $p1, $p2) { ([System.IO.File]::ReadAllBytes($p)[0..2] -join ',') | Should -Be '239,187,191' }
+    }
+
+    It 'replaces an existing file and leaves no temp file in both CSV exports' {
+        $p1 = Join-Path $TestDrive 'replace1.csv'; $p2 = Join-Path $TestDrive 'replace2.csv'
+        foreach ($p in $p1, $p2) { Set-Content -LiteralPath $p -Value 'old content' }
+        Export-CollectionCsv -Row $script:rows -OutputPath $p1
+        [void](Export-ComplianceReport -Rows $script:rows -Path $p2)
+        foreach ($p in $p1, $p2) { (Get-Content -LiteralPath $p -Raw) | Should -Not -Match 'old content' }
+        @(Get-ChildItem -LiteralPath $TestDrive -Filter 'replace*.csv.*.tmp').Count | Should -Be 0
+    }
+
     It 'throws on an invalid path character' {
         { Export-CollectionCsv -Row $script:rows -OutputPath (Join-Path $TestDrive 'bad|name?.csv') } | Should -Throw
     }
