@@ -20,6 +20,8 @@
 - Restart the tool correctly when its folder name has a space.
 - Stop a deploy when the configuration items or baselines already exist.
 - Refuse a catalog entry whose builder path leaves the tool folder.
+- Keep a lone minus or plus sign in a CSV cell without a quote.
+- Show only the write error when a CSV export path has an illegal character.
 
 ## [2026.12.19.0040] - 2026-12-19
 
