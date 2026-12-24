@@ -891,13 +891,8 @@ function Export-CollectionCsv {
         [string[]]$Column
     )
 
-    $parentDir = Split-Path -Path $OutputPath -Parent
-    if ($parentDir -and -not (Test-Path -LiteralPath $parentDir)) {
-        New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
-    }
-
     $out = if ($Column) { $Row | Select-Object -Property $Column } else { $Row }
-    $out | Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8
+    Export-SuiteCsv -InputObject @($out) -Path $OutputPath
     Write-Log "Exported CSV to $OutputPath"
 }
 
@@ -2240,16 +2235,14 @@ function Export-ComplianceReport {
     .SYNOPSIS
         Writes a set of report rows to a CSV file.
     .DESCRIPTION
-        Thin wrapper over Export-Csv for the compliance / drift / freshness rows. Creates the
+        Thin wrapper over Export-SuiteCsv for the compliance / drift / freshness rows. Creates the
         parent directory if needed. Returns the path written.
     #>
     param(
         [Parameter(Mandatory)][object[]]$Rows,
         [Parameter(Mandatory)][string]$Path
     )
-    $parent = Split-Path -Path $Path -Parent
-    if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
-    $Rows | Export-Csv -LiteralPath $Path -NoTypeInformation -Encoding UTF8
+    Export-SuiteCsv -InputObject $Rows -Path $Path
     Write-Log ("Exported {0} report rows to {1}." -f @($Rows).Count, $Path)
     return $Path
 }

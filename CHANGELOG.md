@@ -12,9 +12,12 @@
 - Show the member count of the target collection in the deploy question.
 - Ask a second time before remediating All Systems, a built-in collection, or a large collection.
 - Add the LargeCollectionMembers setting for the size of a large collection.
+- Put a quote before a CSV cell that starts like a formula.
+- Replace the CSV file in one step, so an interrupted export keeps the old file.
 
 ### Fixed
 
+- Restart the tool correctly when its folder name has a space.
 - Stop a deploy when the configuration items or baselines already exist.
 - Refuse a catalog entry whose builder path leaves the tool folder.
 

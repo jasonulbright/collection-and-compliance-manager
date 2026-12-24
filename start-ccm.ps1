@@ -43,7 +43,11 @@ try {
 # =============================================================================
 if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     $psExe = (Get-Process -Id $PID).Path
-    $fwd   = @('-NoProfile','-ExecutionPolicy','Bypass','-STA','-File',$PSCommandPath)
+    # This guard runs before the module imports, so SuiteCommon can be missing here.
+    if (-not (Get-Command -Name Get-SuiteStaRelaunchArgument -ErrorAction SilentlyContinue)) {
+        Import-Module (Join-Path $PSScriptRoot 'Lib\SuiteCommon\SuiteCommon.psd1') -Global -DisableNameChecking
+    }
+    $fwd   = Get-SuiteStaRelaunchArgument -ScriptPath $PSCommandPath -BoundParameter $PSBoundParameters -Prefix @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA')
     Start-Process -FilePath $psExe -ArgumentList $fwd | Out-Null
     try { Stop-Transcript | Out-Null } catch { $null = $_ }
     exit 0
