@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2026.12.24.0041] - 2026-12-24
+
+## 15 security and hardening fixes in catalog scripts, deploys and exports
+
 ### Changed
 
 - Run a catalog script only from the tool folder.
