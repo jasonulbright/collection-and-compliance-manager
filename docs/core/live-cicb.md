@@ -39,7 +39,7 @@ Use it to see what is on the site, to see how a baseline is deployed, and to cha
 ### Act on deployments
 
 1. Select one or more deployments of the baseline.
-2. Select **Enable Remediation**, **Disable Remediation**, **Redeploy**, **Reassign** or **Delete**. The tool asks for a confirmation before it changes the site.
+2. Select **Enable Remediation**, **Disable Remediation**, **Redeploy**, **Reassign** or **Delete**. The tool asks for a confirmation before it changes the site. For **Enable Remediation**, the question shows the member count of each collection. A second question, `Confirm Remediation`, shows when a target is All Systems, another built-in collection, a collection with more than 500 members, or a collection whose member count is not known.
 3. The log shows `Live action <name> complete: <n> ok, <n> failed.`
 
 This guide selected a baseline and read it. It did not use the deployment buttons. Their results were not checked.

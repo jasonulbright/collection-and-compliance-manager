@@ -42,7 +42,22 @@ Use it to find an entry by subcategory, severity, status, operating system, CVE 
 
 1. Select a row and select **Deploy...**. The dialog `Deploy` shows the entry, its parameters (a star marks a required one), the dependencies and what it will create.
 2. Fill the parameters. The site code and the SMS Provider are filled from the connection.
-3. Select **Deploy** to run the builder or **Cancel**.
+3. Select **Deploy** or **Cancel**. **DetectOnly** is selected at the start of every deploy. Clear it only when the deploy must also remediate.
+4. The tool checks the builder script and reads the target collection from the site. The question `Confirm Deploy` shows the site, the mode, each target collection with its ID and member count, the path of the script and how it was checked. Select **Yes** to run the builder.
+5. A deploy that remediates asks a second question, `Confirm Remediation`, when a target is All Systems, another built-in collection, or a collection with more than 500 members.
+
+### Checks on catalog scripts
+
+A builder or creator script of the catalog runs only when:
+
+- it is under the folder of the tool, and its path does not go through a link, and
+- its hash is in `Module\TrustedScripts.psd1`, or it has a valid Authenticode signature.
+
+The tool ships the hashes of the bundled scripts. After you change a script, run `tools\Update-TrustedScripts.ps1` and review the change. A catalog in a folder outside the tool folder does not run.
+
+The script runs in a separate PowerShell process that cannot wait for input. The tool stops it after 30 minutes and keeps at most 2000 lines of output.
+
+The tool stops a deploy when a configuration item or a baseline of the entry is already on the site, and when a target collection does not exist or shares its name with another collection.
 
 ![The Deploy dialog](../images/dialog-catalog-deploy.png)
 
@@ -69,6 +84,9 @@ This guide opened the dialog and cancelled it. The result of **Deploy** was not 
 | `Open Options and set the Catalog Path` | The path is empty. | Set the **Catalog Path**. |
 | `Catalog path not found:` | The folder does not exist. | Correct the path. |
 | `Deploy: <entry> has schema issues; not deployable.` | The entry metadata is not valid. | Correct the metadata. |
+| `Deploy: Refused: <script> is not vouched for ...` | The script is not in the list of hashes and has no valid signature. | Review the script. Then run `tools\Update-TrustedScripts.ps1` or sign the script. |
+| `Deploy blocked: <n> already exist(s) on the site:` | The items of the entry are on the site. | Remove them, or use **Live CI/CB** for the existing baseline. |
+| `Deploy refused: Collection '<name>' was not found on the site.` | The target name is wrong. | Correct the name. |
 
 ## Links
 

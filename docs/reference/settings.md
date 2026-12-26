@@ -22,6 +22,7 @@ None.
 | `SMSProvider` | **SMS Provider FQDN** | Empty. Saved per site. |
 | `CatalogPath` | **Catalog Path** | Empty. An empty value means the `Catalog` folder beside the script. |
 | `DarkMode` | **Dark Theme** switch | `true`. |
+| `LargeCollectionMembers` | Not in Options. A collection with more members needs a second question before a remediation. | `500`. |
 
 `CCM.windowstate.json` keeps the size, the place and the open view of the window.
 

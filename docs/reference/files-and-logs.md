@@ -24,7 +24,7 @@ None.
 | `Logs\CCM-startup-<yyyyMMdd-HHmmss>.txt` | The PowerShell transcript of the start. | At the start. |
 | `<site folder>\prefs.json` | The site code and the SMS Provider of the site. | You select **OK** in Options. |
 | `<site folder>\reports\CCM-Collections-<date>-<time>.csv` or `.html` | An export of the Collections view. | **Export CSV** or **Export HTML**. |
-| `<site folder>\reports\CCM-drift-<date>-<time>.csv` or `CCM-compliance-<date>-<time>.csv` | An export of an Auditing tab. | **Export Current Tab to CSV...**. |
+| `<site folder>\reports\CCM-drift-<date>-<time>.csv` or `CCM-compliance-<date>-<time>.csv` | An export of an Auditing tab. A text value that a spreadsheet reads as a formula gets a single quote in front of it. | **Export Current Tab to CSV...**. |
 
 `<site folder>` is `%LOCALAPPDATA%\AppPackagerData\sites\<SITE>\tools\collection-and-compliance-manager`, for example for the site `AB1`. When the launcher has chosen no site, the reports go to `Reports` beside the script. The first start for a site copies the old `Reports` folder into the site folder and keeps the old files.
 
