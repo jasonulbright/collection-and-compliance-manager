@@ -11,6 +11,7 @@
 
 - Never remove or change the capture lock of another owner.
 - Keep the files of a running capture when the lock wait ends.
+- Stop the processes of a capture that loses the lock.
 - Wait 120 minutes for the capture lock by default.
 
 ## [2026.12.24.0041] - 2026-12-24

@@ -85,6 +85,24 @@ $session = New-PSSession -ComputerName $Target -Credential $LabCredential
 $lockPath = 'C:\guide\capture.lock'
 $lockText = '{0}|{1}|{2}' -f $app, $PID, (Get-Date).ToString('o')
 $haveLock = $false
+# After a lost lock the run stops only what it started itself: the processes whose ids it collected while it held the lock, and its
+# task. It deletes nothing. When the new holder is a capture of this app, the task and the ledger of the folder are its own.
+$stopOwnRun = {
+    param($ids, $ledger, $task, $lockPath, $app)
+    $sameApp = ([string](Get-Content -LiteralPath $lockPath -Raw -ErrorAction SilentlyContinue)).Trim() -like "$app|*"
+    $own = @($ids)
+    if (-not $sameApp -and (Test-Path -LiteralPath $ledger)) { $own += @(Get-Content -LiteralPath $ledger) }
+    foreach ($line in $own) {
+        if (-not $line) { continue }
+        $id, $ticks = $line -split '\|', 2
+        $p = Get-Process -Id ([int]$id) -ErrorAction SilentlyContinue
+        # The open handle keeps the id on this process from the check to the stop.
+        if ($p -and $p.Id -ne $PID -and $p.Handle -and $p.StartTime.Ticks -eq [long]$ticks) { try { $p.Kill() } catch { $null = $_ } }
+    }
+    if (-not $sameApp) { Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue }
+}
+$ownIds = New-Object 'System.Collections.Generic.HashSet[string]'
+$lockLost = $false
 try {
     # The lock (D-16): C:\guide\capture.lock, text owner|pid|start. New-Item fails with an IOException when the file exists: busy.
     # The script never renames, removes or changes the lock of another owner, whatever its age. After the wait it stops; a person
@@ -119,12 +137,13 @@ try {
         $dest = $root
         # Stop only the processes that an earlier capture recorded in its ledger, by process id.
         Invoke-Command $session {
-            param($d)
+            param($d, $lock, $token)
+            if (([string](Get-Content -LiteralPath $lock -Raw -ErrorAction SilentlyContinue)).Trim() -ne $token) { throw 'The capture lock is lost.' }
             & ([scriptblock]::Create($using:stopRecorded)) (Join-Path $d 'ui\run.pids')
             Start-Sleep -Seconds 2
             if (Test-Path $d) { Remove-Item $d -Recurse -Force }
             New-Item -ItemType Directory $d, (Join-Path $d 'ui') -Force | Out-Null
-        } -ArgumentList $dest
+        } -ArgumentList $dest, $lockPath, $lockText
         foreach ($item in Get-ChildItem -LiteralPath $repo -Force | Where-Object { $_.Name -notin '.git', '.claude', '.github', 'Logs', 'History', 'Reports', 'screenshots', 'TestResults', 'docs', 'Tests', 'tools' -and $_.Name -notlike '*.prefs.json' -and $_.Name -notlike '*.windowstate.json' -and $_.Name -notlike '*.lastscan.json' -and $_.Name -notlike '*.suppressions.json' -and $_.Name -notlike '*.local.*' -and $_.Name -notlike '*.png' }) {
             Copy-Item -LiteralPath $item.FullName -Destination "$dest\$($item.Name)" -ToSession $session -Recurse -Force
         }
@@ -149,19 +168,22 @@ try {
             Start-Sleep 5
             # The poll also touches the lock, so that a long capture never looks stale. Only its own lock.
             try {
-            Invoke-Command $session {
-                param($path, $token)
+            $ids = Invoke-Command $session {
+                param($path, $token, $ledger)
                 # The capture stops when its lock is gone or belongs to another capture.
                 $lock = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
                 if (-not $lock -or ([string](Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue)).Trim() -ne $token) { throw 'The capture lock is lost.' }
                 $lock.LastWriteTime = Get-Date
-            } -ArgumentList $lockPath, $lockText
+                Get-Content -LiteralPath $ledger -ErrorAction SilentlyContinue
+            } -ArgumentList $lockPath, $lockText, (Join-Path $root 'ui\run.pids')
             }
             catch {
                 # A lost lock is not ours: the clean-up must not touch the task, the processes and the folder of another capture.
-                if ($_.Exception.Message -match 'The capture lock is lost') { $haveLock = $false }
+                if ($_.Exception.Message -match 'The capture lock is lost') { $haveLock = $false; $lockLost = $true }
                 throw
             }
+            # The run keeps the ids itself: another run of this app can replace the ledger file.
+            foreach ($line in @($ids)) { [void]$ownIds.Add([string]$line) }
             $state = Invoke-Command $session { param($r, $t) [pscustomobject]@{ Done = (Test-Path (Join-Path $r 'ui\out\finished.flag')); Task = (Get-ScheduledTask $t -ErrorAction SilentlyContinue).State; Result = (Get-ScheduledTaskInfo $t -ErrorAction SilentlyContinue).LastTaskResult } } -ArgumentList $root, $taskName
             $done = $state.Done
             # The task is not running any more, no finished flag exists and the last result is an error: stop now.
@@ -211,6 +233,17 @@ try {
 finally {
     # Each cleanup runs on its own, so that a failed cleanup cannot replace the original error.
     # After a timeout or an error the task and the runner of this capture may still run: stop them before the lock goes.
+    # A lock can be lost outside the poll loop too. Without its own lock the run cleans nothing up.
+    if ($haveLock -and $session) {
+        try {
+            $held = Invoke-Command $session { param($path) ([string](Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue)).Trim() } -ArgumentList $lockPath
+            if ($held -ne $lockText) { $haveLock = $false; $lockLost = $true }
+        } catch { Write-Warning "Reading the capture lock failed: $($_.Exception.Message)" }
+    }
+    if ($lockLost) {
+        try { Invoke-Command $session $stopOwnRun -ArgumentList @($ownIds), (Join-Path $root 'ui\run.pids'), $taskName, $lockPath, $app }
+        catch { Write-Warning "Stopping the processes of this run failed: $($_.Exception.Message)" }
+    }
     # Only a run that holds the lock cleans up: without the lock the task, the folder and the processes belong to another capture.
     if ($haveLock) {
         try { Invoke-Command $session { param($t, $r) Stop-ScheduledTask $t -ErrorAction SilentlyContinue; & ([scriptblock]::Create($using:stopRecorded)) (Join-Path $r 'ui\run.pids') } -ArgumentList $taskName, $root } catch { Write-Warning "Stopping the capture task failed: $($_.Exception.Message)" }
