@@ -30,6 +30,15 @@ Window guard: `Window.Tests.ps1` opens windows only when the environment variabl
 | Window guard | `WindowGuard.Tests.ps1` | The guard with injected opt-in values (only 1 allows, reason text, no ComputerName parameter) and with the real environment, the session refusal, and the guard on every top-level `Describe` of every window test file. Opens no window |
 | Lab | `Lab/Invoke-CCMLab.ps1` | ZZTEST- collection, configuration item and baseline on CM01: collection actions, deployment, summary, freshness, remediation, drift tag and report, bulk removal with one failure. Checks that no other collection or baseline changed |
 
+## Tests added on 2026-12-23 and after
+
+The counts at the top do not include these files.
+
+| File | What it covers |
+|---|---|
+| `CatalogDeployGuard.Tests.ps1` | Target collections of a deploy, member counts, the second confirm and the check for items that exist |
+| `CatalogScriptTrust.Tests.ps1` | Path containment, pinned hashes, signatures and the run of builder and creator scripts |
+
 ## Not covered, and why
 
 - Contrast of disabled controls, the sidebar button border, the light text boxes and the unselected tab headers misses the standard (text 4.5:1, borders 3:1). The cause is the shared SuiteCommon palette and the MahApps styles. `Tests/KnownContrastDefects.ps1` lists each violation. The window test fails on a new one and on a listed one that is fixed. The fix belongs in `app-packager-suite`.

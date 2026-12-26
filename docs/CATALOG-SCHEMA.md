@@ -55,7 +55,11 @@ Builder = @{
 - `SiteServer` (String, required) <- prefilled from the app's `SMSProvider` pref. Both feed
   `New-PSDrive -PSProvider CMSite -Root`; the SMS Provider host is the correct PSDrive root in all
   supported topologies (provider may sit on the site server, the SQL box, or a third server).
-- `DetectOnly` (Switch) - gates remediation/enforcement off.
+- `DetectOnly` (Switch) - gates remediation/enforcement off. The deploy form always starts with it selected.
+
+### Script trust
+
+`Builder.ScriptPath` must be a relative path inside the entry folder, and `CreatedBy` must be a relative path. A builder or creator script must stay under the folder of the tool after resolution, with no link in its path, and it needs a pinned hash in `Module\TrustedScripts.psd1` or a valid Authenticode signature. Run `tools\Update-TrustedScripts.ps1` after a change to a script.
 
 ## `DependsOn`
 

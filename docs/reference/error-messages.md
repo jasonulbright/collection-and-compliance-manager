@@ -32,6 +32,9 @@ None.
 | `Deploy needs a site connection -- Refresh first.` | Status bar | No refresh has run. | Select **Refresh**. |
 | `Deploy blocked: <n> dependency/dependencies missing:` | Log | A dependency of the catalog entry is missing on the site. | Create the dependency, then open **Deploy...** again. |
 | `Deploy: <entry> has schema issues; not deployable.` | Log | The metadata of the entry is not valid. | Correct the metadata. |
+| `Deploy: Refused: <reason>` and `Create dependency: Refused: <reason>` | Log | The catalog script is outside the tool folder, or has no pinned hash and no valid signature. | Use a script of the tool, sign it, or run `tools\Update-TrustedScripts.ps1`. |
+| `Deploy refused: <reason> Nothing was changed.` | Log | A target collection was not found, or its name is not unique. | Correct the collection name. |
+| `Deploy blocked: <n> already exist(s) on the site:` | Log | The configuration items or baselines of the entry are on the site. | Remove them first. |
 | `Editor: "<name>" is a <type> setting -- only Registry and Script settings can be edited here.` | Log | The setting type is not editable. | Use the console. |
 
 The image shows a refresh on a computer without the console. The window stays open, the grid stays empty and the log names the cause.
