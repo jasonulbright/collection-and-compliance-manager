@@ -29,6 +29,9 @@
 .PARAMETER SmsProvider
     The SMS Provider name that the capture types in Options.
 
+.PARAMETER Minutes
+    The time limit of each run.
+
 .PARAMETER OutDir
     A folder that receives a copy of every captured image, also the ones that are not in docs\images. Use it to look at a new state.
 
@@ -45,7 +48,7 @@ param(
     [Parameter(Mandatory)][string]$LogonUser,
     [string]$SiteCode = 'MCM',
     [Parameter(Mandatory)][string]$SmsProvider,
-    [int]$Minutes = 15,
+    [int]$Minutes = 45,
     [int]$LockWaitMinutes = 90,
     [string]$OutDir,
     [switch]$AddNew
@@ -133,6 +136,8 @@ try {
         foreach ($item in Get-ChildItem -LiteralPath $repo -Force | Where-Object { $_.Name -notin '.git', '.claude', '.github', 'Logs', 'History', 'Reports', 'screenshots', 'TestResults', 'docs', 'Tests', 'tools' -and $_.Name -notlike '*.prefs.json' -and $_.Name -notlike '*.windowstate.json' -and $_.Name -notlike '*.lastscan.json' -and $_.Name -notlike '*.suppressions.json' -and $_.Name -notlike '*.local.*' -and $_.Name -notlike '*.png' }) {
             Copy-Item -LiteralPath $item.FullName -Destination "$dest\$($item.Name)" -ToSession $session -Recurse -Force
         }
+        # D-72: the lab copy, never the repository, leaves the protected lab objects (CMCO-CANARY*) out of what the app shows.
+        Invoke-Command $session -FilePath (Join-Path $here 'Add-CanaryFilter.ps1') -ArgumentList $dest
         Copy-Item (Join-Path $here 'guilib.ps1') (Join-Path $root 'ui\guilib.ps1') -ToSession $session -Force
         Copy-Item (Join-Path $here 'main.ps1') (Join-Path $root 'ui\main.ps1') -ToSession $session -Force
         Copy-Item (Join-Path $here $run.Steps) (Join-Path $root 'ui\steps.ps1') -ToSession $session -Force
