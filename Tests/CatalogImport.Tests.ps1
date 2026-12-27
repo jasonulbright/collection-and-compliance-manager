@@ -4,8 +4,9 @@
 # Each test runs the import block of a script with stand-ins. It loads no ConfigMgr module and opens no site drive.
 
 BeforeDiscovery {
+    . "$PSScriptRoot\SourceFiles.ps1"
     $root = Join-Path (Split-Path -Parent $PSScriptRoot) 'Catalog'
-    $script:Cases = @(Get-ChildItem -LiteralPath $root -Filter '*.ps1' -File -Recurse |
+    $script:Cases = @(Get-ChildItem -LiteralPath $root -Filter '*.ps1' -File -Recurse | Select-SourceFile -Root $root |
             Where-Object { $_.Name -notlike '*.Tests.ps1' } |
             ForEach-Object {
                 if ((Get-Content -LiteralPath $_.FullName -Raw) -match 'Import-Module +(-Name +)?(\$(modulePath|strModulePath)|ConfigurationManager)') {
@@ -15,6 +16,7 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    . "$PSScriptRoot\SourceFiles.ps1"
     $script:SavedAdminUi = $env:SMS_ADMIN_UI_PATH
     $bin = Join-Path $TestDrive 'bin'
     [void](New-Item -ItemType Directory -Path (Join-Path $bin 'i386') -Force)
@@ -77,7 +79,7 @@ AfterAll {
 Describe 'The scripts that import the console module' {
     It 'finds all of them' {
         $root = Join-Path (Split-Path -Parent $PSScriptRoot) 'Catalog'
-        @(Get-ChildItem -LiteralPath $root -Filter '*.ps1' -File -Recurse | Where-Object { $_.Name -notlike '*.Tests.ps1' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'Import-Module +(-Name +)?(\$(modulePath|strModulePath)|ConfigurationManager)' }).Count | Should -Be 16
+        @(Get-ChildItem -LiteralPath $root -Filter '*.ps1' -File -Recurse | Select-SourceFile -Root $root | Where-Object { $_.Name -notlike '*.Tests.ps1' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'Import-Module +(-Name +)?(\$(modulePath|strModulePath)|ConfigurationManager)' }).Count | Should -Be 16
     }
 
     It 'goes on in <Name> when the import reports a drive that exists already' -ForEach $script:Cases {

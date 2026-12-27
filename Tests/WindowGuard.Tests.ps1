@@ -4,15 +4,17 @@
 # opt-in value. This file opens no window.
 
 BeforeDiscovery {
+    . "$PSScriptRoot\SourceFiles.ps1"
     # Every other test file that can open a window must carry the guard.
     # Same scope as Invoke-Checks.ps1: nested folders count, the lab scripts do not run as tests.
     $script:RepoRoot = Split-Path -Parent $PSScriptRoot
-    $script:WindowTestFiles = @(Get-ChildItem -LiteralPath $script:RepoRoot -Filter '*.Tests.ps1' -File -Recurse |
+    $script:WindowTestFiles = @(Get-ChildItem -LiteralPath $script:RepoRoot -Filter '*.Tests.ps1' -File -Recurse | Select-SourceFile -Root $script:RepoRoot |
             Where-Object { $rel = $_.FullName.Substring($script:RepoRoot.TrimEnd('\').Length + 1); $_.Name -ne 'WindowGuard.Tests.ps1' -and $rel -notmatch '^Tests\\Lab\\' -and $rel -notmatch '(^|\\)(\.git|\.claude)\\' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'Invoke-WpfSta|New-WpfWindow|ShowDialog|\.Show\(\)' } |
             ForEach-Object { @{ Name = $_.FullName.Substring($script:RepoRoot.Length + 1); Path = $_.FullName } })
 }
 
 BeforeAll {
+    . "$PSScriptRoot\SourceFiles.ps1"
     . "$PSScriptRoot\WindowHarness.ps1"
     function Get-Guard {
         param([string]$Value)

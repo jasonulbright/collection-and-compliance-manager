@@ -31,7 +31,7 @@ BeforeAll {
 AfterAll {
     Remove-CmStub -Name $script:Stubs
     Remove-Variable -Name Fx, TestLogs -Scope Global -ErrorAction SilentlyContinue
-    Remove-Item -Path function:global:New-ValidMetadata -ErrorAction SilentlyContinue
+    Remove-Item -Path function:New-ValidMetadata -ErrorAction SilentlyContinue
 }
 
 Describe 'Test-CatalogMetadata' {
