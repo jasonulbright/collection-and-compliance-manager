@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Give each run of the guide image capture 45 minutes by default. The limit was 15 minutes.
+- Keep the names of lab objects that start with `CMCO-CANARY` out of the guide images. The capture leaves them out in the lab copy of the tool, and it saves no image that shows one.
+
+### Fixed
+
+- Never remove or change the capture lock of another owner.
+- Keep the files of a running capture when the lock wait ends.
+- Stop the processes of a capture that loses the lock.
+- Wait 120 minutes for the capture lock by default.
+
 ## [2026.12.24.0041] - 2026-12-24
 
 ## 15 security and hardening fixes in catalog scripts, deploys and exports
