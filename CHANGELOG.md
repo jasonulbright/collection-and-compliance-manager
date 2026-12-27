@@ -13,6 +13,7 @@
 - Keep the files of a running capture when the lock wait ends.
 - Stop the processes of a capture that loses the lock.
 - Wait 120 minutes for the capture lock by default.
+- Keep app run output out of the guard tests.
 
 ## [2026.12.24.0041] - 2026-12-24
 

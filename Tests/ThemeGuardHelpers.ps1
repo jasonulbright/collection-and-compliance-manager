@@ -6,6 +6,8 @@ $script:ThemeProperty = @('FontSize', 'FontWeight', 'FontStyle', 'TextDecoration
 $script:BannedPattern = '(?i)\b(easily|simply|seamless(ly)?|powerful|robust|streamline[sd]?|streamlining|quickly|just|effortless(ly)?|intuitive(ly)?|handy|helps you|allows you to)\b'
 $script:XamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
 
+. "$PSScriptRoot\SourceFiles.ps1"
+
 # The path of a file relative to the repository root. A checkout can live below a folder
 # that is named .claude (a worktree), so a filter must never test the full path.
 function Get-RelativeRepoPath {
@@ -64,11 +66,11 @@ function Get-XamlDocument {
         if ($m0.Success) { $styleXaml = $m0.Groups[1].Value }
     }
     $docs = @()
-    foreach ($f in @(Get-ChildItem -LiteralPath $script:RepoRoot -Filter '*.xaml' -File -Recurse)) {
+    foreach ($f in @(Get-ChildItem -LiteralPath $script:RepoRoot -Filter '*.xaml' -File -Recurse | Select-SourceFile -Root $script:RepoRoot)) {
         if ((Get-RelativeRepoPath $f.FullName) -match $skip) { continue }
         $docs += [PSCustomObject]@{ Source = $f.Name; Text = (Get-Content -LiteralPath $f.FullName -Raw) }
     }
-    foreach ($f in @(Get-ChildItem -LiteralPath $script:RepoRoot -File -Recurse)) {
+    foreach ($f in @(Get-ChildItem -LiteralPath $script:RepoRoot -File -Recurse | Select-SourceFile -Root $script:RepoRoot)) {
         if ($f.Extension -notin '.ps1', '.psm1') { continue }
         if ((Get-RelativeRepoPath $f.FullName) -match $skip) { continue }
         $raw = Get-Content -LiteralPath $f.FullName -Raw

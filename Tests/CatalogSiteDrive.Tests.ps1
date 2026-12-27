@@ -4,13 +4,15 @@
 # drive and location commands. No ConfigMgr module is loaded and no site drive is opened.
 
 BeforeDiscovery {
+    . "$PSScriptRoot\SourceFiles.ps1"
     $script:Root = Join-Path (Split-Path -Parent $PSScriptRoot) 'Catalog'
-    $script:Cases = @(Get-ChildItem -LiteralPath $script:Root -Filter '*.ps1' -File -Recurse |
+    $script:Cases = @(Get-ChildItem -LiteralPath $script:Root -Filter '*.ps1' -File -Recurse | Select-SourceFile -Root $script:Root |
             Where-Object { $_.Name -notlike '*.Tests.ps1' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'PSProvider CMSite' } |
             ForEach-Object { @{ Path = $_.FullName; Name = $_.Name } })
 }
 
 BeforeAll {
+    . "$PSScriptRoot\SourceFiles.ps1"
     $script:Repo = Split-Path -Parent $PSScriptRoot
     $script:Root = Join-Path $script:Repo 'Catalog'
 
@@ -29,7 +31,7 @@ BeforeAll {
         (($Text -split '\r?\n') | ForEach-Object { $_.Trim() }) -join "`n"
     }
 
-    $reference = @(Get-ChildItem -LiteralPath $script:Root -Filter 'New-AutorunDisableBaseline.ps1' -File -Recurse)[0]
+    $reference = @(Get-ChildItem -LiteralPath $script:Root -Filter 'New-AutorunDisableBaseline.ps1' -File -Recurse | Select-SourceFile -Root $script:Root)[0]
     $script:Reference = (Get-DriveStep -Path $reference.FullName)[0].Extent.Text
     $script:ExitReference = (Get-DriveStep -Path $reference.FullName -Name 'Exit-CMSiteDrive')[0].Extent.Text
     $script:ResolverReference = (Get-DriveStep -Path $reference.FullName -Name 'Resolve-CMSiteHostName')[0].Extent.Text
@@ -332,7 +334,7 @@ Describe 'The drive step' {
 
 Describe 'The builders that open a site drive' {
     It 'finds all of them' {
-        @(Get-ChildItem -LiteralPath $script:Root -Filter '*.ps1' -File -Recurse | Where-Object { $_.Name -notlike '*.Tests.ps1' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'PSProvider CMSite' }).Count | Should -Be 16
+        @(Get-ChildItem -LiteralPath $script:Root -Filter '*.ps1' -File -Recurse | Select-SourceFile -Root $script:Root | Where-Object { $_.Name -notlike '*.Tests.ps1' -and (Get-Content -LiteralPath $_.FullName -Raw) -match 'PSProvider CMSite' }).Count | Should -Be 16
     }
 
     It '<Name> has the same drive step and calls it with its server' -ForEach $script:Cases {
